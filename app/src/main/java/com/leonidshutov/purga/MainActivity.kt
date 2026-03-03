@@ -57,16 +57,9 @@ class MainActivity : ComponentActivity() {
     ) { isGranted ->
         if (isGranted) {
             Timber.d("Notification permission granted")
-            // Permission granted, start the foreground service if needed
-            val intent = Intent(this, ForegroundService::class.java).apply {
-                putIntegerArrayListExtra("soundResourceIds", ArrayList(emptyList())) // Pass empty list for now
-            }
-
-            startForegroundService(intent)
-
+            startForegroundService(this, emptyList())
         } else {
             Timber.d("Notification permission denied")
-            // Permission denied, show a message to the user
             Toast.makeText(
                 this,
                 getString(R.string.notification_permission_required),
@@ -79,9 +72,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Timber.plant(Timber.DebugTree()) // Plant a debug tree for debug builds
+        
+        if (Timber.forest().isEmpty()) {
+            Timber.plant(Timber.DebugTree())
+        }
 
-        // Request notification permission for Android 13 and above
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -89,19 +84,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             PurgaTheme(
                 darkTheme = themeManager.getSelectedTheme() == "dark",
-                dynamicColor = false // Disable dynamic color for now
+                dynamicColor = false
             ) {
                 MainScreen(
                     onThemeSelected = { theme ->
                         themeManager.setSelectedTheme(theme)
-                        recreate() // Restart the activity to apply the new theme
+                        recreate()
                     },
                     onNotificationPermissionGranted = {
-                        // Start the foreground service if needed
-                        val intent = Intent(this, ForegroundService::class.java).apply {
-                            putIntegerArrayListExtra("soundResourceIds", ArrayList(emptyList())) // Pass empty list for now
-                        }
-                        startForegroundService(intent)
+                        startForegroundService(this, emptyList())
                     }
                 )
             }
@@ -109,28 +100,25 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-val timerDurations = listOf(10, 30, 60, 180) // In minutes
+val timerDurations = listOf(10, 30, 60, 180)
 
 @Composable
 fun MainScreen(viewModel: MainViewModel = viewModel(),
                onThemeSelected: (String) -> Unit,
                onNotificationPermissionGranted: () -> Unit = {}) {
     val context = LocalContext.current
-    val soundResources = loadSoundResources(context)
     var showTimerDialog by remember { mutableStateOf(false) }
     var showSettingsScreen by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
-    var showThemeDialog by remember { mutableStateOf(false) } // State for theme dialog
+    var showThemeDialog by remember { mutableStateOf(false) }
     var selectedTimerDuration by remember { mutableStateOf<Int?>(null) }
     var remainingTime by remember { mutableStateOf<Int?>(null) }
     var isTimerActive by remember { mutableStateOf(false) }
 
-    // Initialize media players
     LaunchedEffect(Unit) {
-        viewModel.initialize(context, soundResources)
+        viewModel.initialize(context)
     }
 
-    // Start the timer when a duration is selected
     LaunchedEffect(selectedTimerDuration) {
         selectedTimerDuration?.let { duration ->
             isTimerActive = true
@@ -140,7 +128,7 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
                 remainingTime = remainingTime!! - 1
             }
             if (isTimerActive) {
-                viewModel.stopAllPlayers()
+                viewModel.stopAllPlayers(context)
                 showTimerEndNotification(context)
             }
             selectedTimerDuration = null
@@ -149,7 +137,6 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
         }
     }
 
-    // Save last saved playing sounds when the app is backgrounded or destroyed
     ObserveLifecycle(
         lifecycleOwner = LocalLifecycleOwner.current,
         viewModel = viewModel,
@@ -160,7 +147,7 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
         onDestroy = {
             Timber.d("App is being destroyed. Saving last saved playing sounds.")
             viewModel.savePlayingSounds(saveLastSaved = true)
-            viewModel.stopAllPlayers()
+            viewModel.stopAllPlayers(context)
             stopForegroundService(context)
         }
     )
@@ -174,9 +161,9 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
                 .background(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF4CAF50), // Green
-                            Color(0xFF81C784), // Light Green
-                            Color(0xFF388E3C) // Dark Green
+                            Color(0xFF4CAF50),
+                            Color(0xFF81C784),
+                            Color(0xFF388E3C)
                         )
                     )
                 )
@@ -188,12 +175,11 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
                 onCancelTimer = { isTimerActive = false }
             )
 
-            // Add the "Stop All" or "Resume" button
             val isAnySoundPlaying = viewModel.mediaPlayersMap.values.any { it.isPlaying.value }
             Button(
                 onClick = {
                     if (isAnySoundPlaying) {
-                        viewModel.stopAllPlayers()
+                        viewModel.stopAllPlayers(context)
                     } else {
                         viewModel.resumePlayers(context)
                     }
@@ -208,7 +194,6 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
             SoundGroups(viewModel.mediaPlayersMap, viewModel)
         }
 
-        // Show the settings screen with a background
         if (showSettingsScreen) {
             Surface(
                 modifier = Modifier
@@ -232,7 +217,6 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
         }
     }
 
-    // Show the sleep timer dialog
     if (showTimerDialog) {
         SleepTimerDialog(
             onTimerSelected = { duration ->
@@ -243,7 +227,6 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
         )
     }
 
-    // Show the language selection dialog
     if (showLanguageDialog) {
         LanguageSelectionDialog(
             onLanguageSelected = { languageCode ->
@@ -254,7 +237,6 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
         )
     }
 
-    // Show the theme selection dialog
     if (showThemeDialog) {
         ThemeSelectionDialog(
             onThemeSelected = { theme ->
@@ -283,7 +265,6 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
             .padding(16.dp)
     ) {
-        // Language Option
         Button(
             onClick = onLanguageClick,
             modifier = Modifier
@@ -294,7 +275,6 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurface)
         }
 
-        // Theme Option
         Button(
             onClick = onThemeClick,
             modifier = Modifier
@@ -305,7 +285,6 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurface)
         }
 
-        // Play sounds in background switch
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -323,7 +302,6 @@ fun SettingsScreen(
             )
         }
 
-        // Close Button
         Button(
             onClick = onDismiss,
             modifier = Modifier
@@ -472,11 +450,6 @@ fun SoundGroups(mediaPlayersMap: Map<Int, ButtonData>, viewModel: MainViewModel)
         context.getString(R.string.group_animals) to mediaPlayersMap.values.filter { it.fileName.startsWith("animal") }
     )
 
-    Timber.d("SoundGroups: mediaPlayersMap size=${mediaPlayersMap.size}")
-    groups.forEach { (groupName, sounds) ->
-        Timber.d("SoundGroups: group=$groupName, sounds size=${sounds.size}")
-    }
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -493,8 +466,6 @@ fun SoundGroups(mediaPlayersMap: Map<Int, ButtonData>, viewModel: MainViewModel)
 @Composable
 fun ExpandableSoundGroup(groupName: String, sounds: List<ButtonData>, viewModel: MainViewModel) {
     var isExpanded by remember { mutableStateOf(false) }
-
-    Timber.d("ExpandableSoundGroup: group=$groupName, sounds size=${sounds.size}")
 
     Card(
         modifier = Modifier
@@ -537,16 +508,13 @@ fun ExpandableSoundGroup(groupName: String, sounds: List<ButtonData>, viewModel:
 fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Context) {
     val sliderValue = remember { mutableFloatStateOf(buttonData.volume) }
 
-    Timber.d("SoundButton: label=${buttonData.label}, isPlaying=${buttonData.isPlaying.value}")
-
-    // Animate the card's background color
     val backgroundColor by animateColorAsState(
         targetValue = if (buttonData.isPlaying.value) {
-            MaterialTheme.colorScheme.primaryContainer // Highlight when playing
+            MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.surface // Default color
+            MaterialTheme.colorScheme.surface
         },
-        animationSpec = tween(durationMillis = 300), label = "" // Smooth transition
+        animationSpec = tween(durationMillis = 300), label = ""
     )
 
     Card(
@@ -556,7 +524,7 @@ fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Conte
         shape = RoundedCornerShape(8.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         colors = CardDefaults.cardColors(
-            containerColor = backgroundColor // Use the animated color
+            containerColor = backgroundColor
         )
     ) {
         Column {
@@ -567,15 +535,15 @@ fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Conte
                     } else {
                         buttonData.lastPosition = buttonData.mediaPlayer.currentPosition
                         buttonData.mediaPlayer.pause()
-                        buttonData.isPlaying.value = false // Update playing state
+                        buttonData.isPlaying.value = false
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.Transparent, // Make the button transparent
+                    containerColor = Color.Transparent,
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp) // Remove button elevation
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -587,7 +555,7 @@ fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Conte
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = buttonData.label, // Use the localized label
+                        text = buttonData.label,
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -618,7 +586,7 @@ fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Conte
 @Composable
 fun TopAppBarContent(
     onTimerClick: () -> Unit,
-    onSettingsClick: () -> Unit, // New parameter for settings click
+    onSettingsClick: () -> Unit,
     remainingTime: Int?,
     onCancelTimer: () -> Unit
 ) {
@@ -646,7 +614,7 @@ fun TopAppBarContent(
                     contentDescription = stringResource(R.string.sleep_timer)
                 )
             }
-            IconButton(onClick = onSettingsClick) { // Settings button
+            IconButton(onClick = onSettingsClick) {
                 Icon(
                     imageVector = Icons.Default.Settings,
                     contentDescription = stringResource(R.string.settings)
@@ -656,29 +624,11 @@ fun TopAppBarContent(
     )
 }
 
-private fun loadSoundResources(context: Context): List<Triple<Int, String, String>> {
-    val soundResources = mutableListOf<Triple<Int, String, String>>()
-    val rawClass = R.raw::class.java
-    val rawFields = rawClass.fields
-
-    for (field in rawFields) {
-        val resourceId = field.getInt(null)
-        val fileName = context.resources.getResourceEntryName(resourceId)
-        val labelResId = context.resources.getIdentifier("sound_${fileName}", "string", context.packageName)
-        val label = if (labelResId != 0) context.getString(labelResId) else fileName
-        Timber.d("Loaded sound: resourceId=$resourceId, fileName=$fileName, label=$label")
-        soundResources.add(Triple(resourceId, fileName, label))
-    }
-
-    return soundResources
-}
-
 fun setAppLanguage(context: Context, languageCode: String) {
     val locale = when (languageCode) {
-        "system" -> Locale.getDefault() // Use system language
-        "en" -> Locale("en") // English
-        "ru" -> Locale("ru") // Spanish
-        // Add more languages as needed
+        "system" -> Locale.getDefault()
+        "en" -> Locale("en")
+        "ru" -> Locale("ru")
         else -> Locale.getDefault()
     }
 
@@ -686,8 +636,6 @@ fun setAppLanguage(context: Context, languageCode: String) {
     val configuration = resources.configuration
     configuration.setLocale(locale)
     resources.updateConfiguration(configuration, resources.displayMetrics)
-
-    // Restart the activity to apply the language change
     (context as Activity).recreate()
 }
 
@@ -696,21 +644,20 @@ private fun showTimerEndNotification(context: Context) {
     val channel = NotificationChannel(
         "timer_channel",
         "Timer Notifications",
-        NotificationManager.IMPORTANCE_LOW // Low importance ensures no sound or vibration
+        NotificationManager.IMPORTANCE_LOW
     ).apply {
-        enableVibration(false) // Disable vibration
-        setSound(null, null)   // Disable sound
+        enableVibration(false)
+        setSound(null, null)
     }
     notificationManager.createNotificationChannel(channel)
 
-    // Build the silent notification
     val notification = NotificationCompat.Builder(context, "timer_channel")
         .setContentTitle(context.getString(R.string.app_name))
         .setContentText(context.getString(R.string.sleep_timer_ended))
         .setSmallIcon(R.drawable.ic_launcher_foreground)
-        .setPriority(NotificationCompat.PRIORITY_LOW) // Low priority ensures no sound or vibration
-        .setSound(null) // Disable sound
-        .setVibrate(null) // Disable vibration
+        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setSound(null)
+        .setVibrate(null)
         .build()
 
     notificationManager.notify(1, notification)
@@ -720,7 +667,11 @@ fun startForegroundService(context: Context, soundResourceIds: List<Int>) {
     val intent = Intent(context, ForegroundService::class.java).apply {
         putIntegerArrayListExtra("soundResourceIds", ArrayList(soundResourceIds))
     }
-    context.startForegroundService(intent)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        context.startForegroundService(intent)
+    } else {
+        context.startService(intent)
+    }
 }
 
 fun stopForegroundService(context: Context) {
@@ -742,7 +693,7 @@ fun ObserveLifecycle(
                 Lifecycle.Event.ON_START -> onStart()
                 Lifecycle.Event.ON_STOP -> {
                     if (!viewModel.playInBackground.value) {
-                        viewModel.stopAllPlayers() // Stop sounds if background play is disabled
+                        viewModel.stopAllPlayers(viewModel.mediaPlayersMap.values.firstOrNull()?.context ?: return@LifecycleEventObserver)
                     }
                     onStop()
                 }
@@ -757,16 +708,7 @@ fun ObserveLifecycle(
     }
 }
 
-data class ButtonData(
-    val mediaPlayer: MediaPlayer,
-    var lastPosition: Int = 0,
-    val context: Context,
-    val rawResourceId: Int,
-    val fileName: String, // Original file name
-    val label: String,    // Localized label
-    var volume: Float = 1.0f,
-    var isPlaying: MutableState<Boolean> = mutableStateOf(false) // Track playing state
-)
+
 
 @Preview(showBackground = true)
 @Composable
