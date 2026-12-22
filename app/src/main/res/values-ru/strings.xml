@@ -14,7 +14,7 @@
     <string name="remaining_time">Осталось: %1$s</string>
     <string name="notification_permission_required">Notification permission is required to show playback controls.</string>
     <string name="settings">Настройки</string>
-    <string name="close">Закрыть</string>"
+    <string name="close">Закрыть</string>
     <string name="cancel_timer">Отменить таймер</string>
     <string name="sleep_timer">Таймер сна</string>
     <string name="play_in_background">Продолжать звуки в фоне</string>

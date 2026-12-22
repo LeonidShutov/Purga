@@ -1,28 +1,32 @@
 package com.leonidshutov.purga
 
+import android.Manifest
 import android.app.Activity
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
-import android.content.Intent
-import android.media.MediaPlayer
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
@@ -31,8 +35,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,16 +49,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.leonidshutov.purga.ui.theme.PurgaTheme
-import kotlinx.coroutines.delay
 import timber.log.Timber
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val requestPermissionLauncher = registerForActivityResult(
@@ -57,7 +64,7 @@ class MainActivity : ComponentActivity() {
     ) { isGranted ->
         if (isGranted) {
             Timber.d("Notification permission granted")
-            startForegroundService(this, emptyList())
+            ForegroundService.sync(this)
         } else {
             Timber.d("Notification permission denied")
             Toast.makeText(
@@ -70,29 +77,41 @@ class MainActivity : ComponentActivity() {
 
     private val themeManager by lazy { ThemeManager(this) }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LanguageManager.applyLocale(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+        enableEdgeToEdge()
+
         if (Timber.forest().isEmpty()) {
             Timber.plant(Timber.DebugTree())
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
         setContent {
+            val darkTheme = when (themeManager.getSelectedTheme()) {
+                "dark" -> true
+                "light" -> false
+                else -> isSystemInDarkTheme()
+            }
             PurgaTheme(
-                darkTheme = themeManager.getSelectedTheme() == "dark",
+                darkTheme = darkTheme,
                 dynamicColor = false
             ) {
                 MainScreen(
                     onThemeSelected = { theme ->
                         themeManager.setSelectedTheme(theme)
                         recreate()
-                    },
-                    onNotificationPermissionGranted = {
-                        startForegroundService(this, emptyList())
                     }
                 )
             }
@@ -103,53 +122,25 @@ class MainActivity : ComponentActivity() {
 val timerDurations = listOf(10, 30, 60, 180)
 
 @Composable
-fun MainScreen(viewModel: MainViewModel = viewModel(),
-               onThemeSelected: (String) -> Unit,
-               onNotificationPermissionGranted: () -> Unit = {}) {
+fun MainScreen(
+    viewModel: MainViewModel = viewModel(),
+    onThemeSelected: (String) -> Unit
+) {
     val context = LocalContext.current
     var showTimerDialog by remember { mutableStateOf(false) }
     var showSettingsScreen by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
-    var selectedTimerDuration by remember { mutableStateOf<Int?>(null) }
-    var remainingTime by remember { mutableStateOf<Int?>(null) }
-    var isTimerActive by remember { mutableStateOf(false) }
+    val remainingTime by viewModel.remainingTimeSeconds
 
     LaunchedEffect(Unit) {
         viewModel.initialize(context)
     }
 
-    LaunchedEffect(selectedTimerDuration) {
-        selectedTimerDuration?.let { duration ->
-            isTimerActive = true
-            remainingTime = duration * 60
-            while (isTimerActive && remainingTime!! > 0) {
-                delay(1000L)
-                remainingTime = remainingTime!! - 1
-            }
-            if (isTimerActive) {
-                viewModel.stopAllPlayers(context)
-                showTimerEndNotification(context)
-            }
-            selectedTimerDuration = null
-            remainingTime = null
-            isTimerActive = false
-        }
-    }
-
     ObserveLifecycle(
         lifecycleOwner = LocalLifecycleOwner.current,
-        viewModel = viewModel,
-        onStop = {
-            Timber.d("App is being backgrounded. Saving last saved playing sounds.")
-            viewModel.savePlayingSounds(saveLastSaved = true)
-        },
-        onDestroy = {
-            Timber.d("App is being destroyed. Saving last saved playing sounds.")
-            viewModel.savePlayingSounds(saveLastSaved = true)
-            viewModel.stopAllPlayers(context)
-            stopForegroundService(context)
-        }
+        context = context,
+        viewModel = viewModel
     )
 
     Box(
@@ -172,7 +163,7 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
                 onTimerClick = { showTimerDialog = true },
                 onSettingsClick = { showSettingsScreen = true },
                 remainingTime = remainingTime,
-                onCancelTimer = { isTimerActive = false }
+                onCancelTimer = { viewModel.cancelTimer() }
             )
 
             val isAnySoundPlaying = viewModel.mediaPlayersMap.values.any { it.isPlaying.value }
@@ -188,18 +179,34 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
                     .fillMaxWidth()
                     .padding(16.dp)
             ) {
-                Text(text = if (isAnySoundPlaying) stringResource(R.string.stop_all) else stringResource(R.string.play), fontSize = 14.sp)
+                Text(
+                    text = if (isAnySoundPlaying) {
+                        stringResource(R.string.stop_all)
+                    } else {
+                        stringResource(R.string.play)
+                    },
+                    fontSize = 14.sp
+                )
             }
 
-            SoundGroups(viewModel.mediaPlayersMap, viewModel)
+            SoundGroups(
+                mediaPlayersMap = viewModel.mediaPlayersMap,
+                viewModel = viewModel,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            )
         }
 
         if (showSettingsScreen) {
-            Surface(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f)),
-                color = Color.Transparent
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showSettingsScreen = false }
             ) {
                 SettingsScreen(
                     onLanguageClick = {
@@ -220,7 +227,7 @@ fun MainScreen(viewModel: MainViewModel = viewModel(),
     if (showTimerDialog) {
         SleepTimerDialog(
             onTimerSelected = { duration ->
-                selectedTimerDuration = duration
+                viewModel.startTimer(duration, context)
                 showTimerDialog = false
             },
             onDismiss = { showTimerDialog = false }
@@ -255,14 +262,19 @@ fun SettingsScreen(
     onDismiss: () -> Unit,
     viewModel: MainViewModel
 ) {
-    val context = LocalContext.current
     val playInBackground by viewModel.playInBackground
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .systemBarsPadding()
             .padding(16.dp)
             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { }
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
         Button(
@@ -271,8 +283,7 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
         ) {
-            Text(text = context.getString(R.string.language),
-                color = MaterialTheme.colorScheme.onSurface)
+            Text(text = stringResource(R.string.language))
         }
 
         Button(
@@ -281,8 +292,7 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
         ) {
-            Text(text = context.getString(R.string.theme),
-                color = MaterialTheme.colorScheme.onSurface)
+            Text(text = stringResource(R.string.theme))
         }
 
         Row(
@@ -292,8 +302,10 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = context.getString(R.string.play_in_background),
-                color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                text = stringResource(R.string.play_in_background),
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Switch(
                 checked = playInBackground,
                 onCheckedChange = { enabled ->
@@ -308,8 +320,7 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
         ) {
-            Text(text = context.getString(R.string.close),
-                color = MaterialTheme.colorScheme.onSurface)
+            Text(text = stringResource(R.string.close))
         }
     }
 }
@@ -329,14 +340,16 @@ fun ThemeSelectionDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.theme)) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 themes.forEach { (themeCode, themeName) ->
                     Button(
                         onClick = {
                             onThemeSelected(themeCode)
                             onDismiss()
                         },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
                     ) {
                         Text(themeName)
                     }
@@ -366,14 +379,16 @@ fun LanguageSelectionDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.language)) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 languages.forEach { (code, name) ->
                     Button(
                         onClick = {
                             onLanguageSelected(code)
                             onDismiss()
                         },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
                     ) {
                         Text(name)
                     }
@@ -393,72 +408,126 @@ fun SleepTimerDialog(
     onTimerSelected: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
     var customDuration by remember { mutableStateOf("") }
+    val parsedDuration = customDuration.toIntOrNull()
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(context.getString(R.string.set_sleep_timer)) },
+        title = { Text(stringResource(R.string.set_sleep_timer)) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 timerDurations.forEach { duration ->
                     Button(
                         onClick = { onTimerSelected(duration) },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
                     ) {
-                        Text("$duration ${context.getString(R.string.minutes)}")
+                        Text("$duration ${stringResource(R.string.minutes)}")
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 TextField(
                     value = customDuration,
                     onValueChange = { customDuration = it },
-                    label = { Text(context.getString(R.string.custom_duration)) },
+                    label = { Text(stringResource(R.string.custom_duration)) },
+                    singleLine = true,
                     keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(
                     onClick = {
-                        val duration = customDuration.toIntOrNull()
-                        if (duration != null && duration > 0) {
-                            onTimerSelected(duration)
+                        if (parsedDuration != null && parsedDuration > 0) {
+                            onTimerSelected(parsedDuration)
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    enabled = parsedDuration != null && parsedDuration > 0,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
                 ) {
-                    Text(context.getString(R.string.set_custom_timer))
+                    Text(stringResource(R.string.set_custom_timer))
                 }
             }
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text(context.getString(R.string.cancel))
+                Text(stringResource(R.string.cancel))
             }
         }
     )
 }
 
 @Composable
-fun SoundGroups(mediaPlayersMap: Map<Int, ButtonData>, viewModel: MainViewModel) {
-    val context = LocalContext.current
-
+fun SoundGroups(
+    mediaPlayersMap: Map<Int, ButtonData>,
+    viewModel: MainViewModel,
+    modifier: Modifier = Modifier
+) {
     val groups = listOf(
-        context.getString(R.string.group_birds) to mediaPlayersMap.values.filter { it.fileName.startsWith("bird") },
-        context.getString(R.string.group_water) to mediaPlayersMap.values.filter { it.fileName.startsWith("water") },
-        context.getString(R.string.group_forest) to mediaPlayersMap.values.filter { it.fileName.startsWith("forest") },
-        context.getString(R.string.group_weather) to mediaPlayersMap.values.filter { it.fileName.startsWith("weather") },
-        context.getString(R.string.group_animals) to mediaPlayersMap.values.filter { it.fileName.startsWith("animal") }
+        stringResource(R.string.group_birds) to mediaPlayersMap.values.filter { it.fileName.startsWith("bird") },
+        stringResource(R.string.group_water) to mediaPlayersMap.values.filter { it.fileName.startsWith("water") },
+        stringResource(R.string.group_forest) to mediaPlayersMap.values.filter { it.fileName.startsWith("forest") },
+        stringResource(R.string.group_weather) to mediaPlayersMap.values.filter { it.fileName.startsWith("weather") },
+        stringResource(R.string.group_animals) to mediaPlayersMap.values.filter { it.fileName.startsWith("animal") }
     )
+    val scrollState = rememberScrollState()
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
+    Column(
+        modifier = modifier
+            .verticalScrollbar(scrollState)
+            .verticalScroll(scrollState)
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            )
             .padding(16.dp)
     ) {
         groups.forEach { (groupName, sounds) ->
-            item {
+            key(groupName) {
                 ExpandableSoundGroup(groupName, sounds, viewModel)
             }
+        }
+    }
+}
+
+@Composable
+fun Modifier.verticalScrollbar(
+    scrollState: ScrollState,
+    widthDp: Float = 4f
+): Modifier {
+    val targetAlpha = when {
+        scrollState.maxValue <= 0 -> 0f
+        scrollState.isScrollInProgress -> 0.9f
+        else -> 0.55f
+    }
+    val alpha by animateFloatAsState(
+        targetValue = targetAlpha,
+        animationSpec = tween(durationMillis = 250),
+        label = "scrollbarAlpha"
+    )
+
+    return drawWithContent {
+        drawContent()
+        if (alpha > 0f && scrollState.maxValue > 0) {
+            val viewportHeight = size.height
+            val totalContentHeight = viewportHeight + scrollState.maxValue
+            val scrollbarWidthPx = widthDp.dp.toPx()
+            val minThumbHeightPx = 28.dp.toPx()
+            val thumbHeight = ((viewportHeight / totalContentHeight) * viewportHeight)
+                .coerceIn(minThumbHeightPx, viewportHeight)
+            val scrollFraction = scrollState.value.toFloat() / scrollState.maxValue.toFloat()
+            val thumbOffsetY = scrollFraction * (viewportHeight - thumbHeight)
+            val rightPaddingPx = 4.dp.toPx()
+
+            drawRoundRect(
+                color = Color.White.copy(alpha = alpha),
+                topLeft = Offset(
+                    x = size.width - scrollbarWidthPx - rightPaddingPx,
+                    y = thumbOffsetY
+                ),
+                size = Size(width = scrollbarWidthPx, height = thumbHeight),
+                cornerRadius = CornerRadius(scrollbarWidthPx / 2f, scrollbarWidthPx / 2f)
+            )
         }
     }
 }
@@ -480,7 +549,9 @@ fun ExpandableSoundGroup(groupName: String, sounds: List<ButtonData>, viewModel:
                 trailingContent = {
                     IconButton(onClick = { isExpanded = !isExpanded }) {
                         Icon(
-                            painter = painterResource(id = if (isExpanded) R.drawable.baseline_expand_less_24 else R.drawable.baseline_expand_more_24),
+                            painter = painterResource(
+                                id = if (isExpanded) R.drawable.baseline_expand_less_24 else R.drawable.baseline_expand_more_24
+                            ),
                             contentDescription = if (isExpanded) "Collapse" else "Expand"
                         )
                     }
@@ -495,8 +566,9 @@ fun ExpandableSoundGroup(groupName: String, sounds: List<ButtonData>, viewModel:
                 exit = shrinkVertically()
             ) {
                 Column {
+                    val context = LocalContext.current
                     sounds.forEach { buttonData ->
-                        SoundButton(buttonData = buttonData, viewModel = viewModel, context = LocalContext.current)
+                        SoundButton(buttonData = buttonData, viewModel = viewModel, context = context)
                     }
                 }
             }
@@ -506,7 +578,7 @@ fun ExpandableSoundGroup(groupName: String, sounds: List<ButtonData>, viewModel:
 
 @Composable
 fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Context) {
-    val sliderValue = remember { mutableFloatStateOf(buttonData.volume) }
+    val sliderValue = remember(buttonData.rawResourceId) { mutableFloatStateOf(buttonData.volume) }
 
     val backgroundColor by animateColorAsState(
         targetValue = if (buttonData.isPlaying.value) {
@@ -514,7 +586,8 @@ fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Conte
         } else {
             MaterialTheme.colorScheme.surface
         },
-        animationSpec = tween(durationMillis = 300), label = ""
+        animationSpec = tween(durationMillis = 300),
+        label = ""
     )
 
     Card(
@@ -529,15 +602,7 @@ fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Conte
     ) {
         Column {
             Button(
-                onClick = {
-                    if (!buttonData.isPlaying.value) {
-                        viewModel.prepareAndStartMediaPlayer(buttonData, context)
-                    } else {
-                        buttonData.lastPosition = buttonData.mediaPlayer.currentPosition
-                        buttonData.mediaPlayer.pause()
-                        buttonData.isPlaying.value = false
-                    }
-                },
+                onClick = { viewModel.toggleSound(buttonData, context) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
@@ -550,7 +615,9 @@ fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Conte
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Icon(
-                        painter = painterResource(id = if (buttonData.isPlaying.value) R.drawable.ic_pause else R.drawable.ic_play),
+                        painter = painterResource(
+                            id = if (buttonData.isPlaying.value) R.drawable.ic_pause else R.drawable.ic_play
+                        ),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface
                     )
@@ -596,7 +663,8 @@ fun TopAppBarContent(
             if (remainingTime != null) {
                 val minutes = remainingTime / 60
                 val seconds = remainingTime % 60
-                val formattedTime = String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+                val locale = LocalConfiguration.current.locales[0]
+                val formattedTime = String.format(locale, "%02d:%02d", minutes, seconds)
                 Text(
                     text = stringResource(R.string.remaining_time, formattedTime),
                     modifier = Modifier.padding(end = 16.dp)
@@ -625,79 +693,35 @@ fun TopAppBarContent(
 }
 
 fun setAppLanguage(context: Context, languageCode: String) {
-    val locale = when (languageCode) {
-        "system" -> Locale.getDefault()
-        "en" -> Locale("en")
-        "ru" -> Locale("ru")
-        else -> Locale.getDefault()
-    }
-
-    val resources = context.resources
-    val configuration = resources.configuration
-    configuration.setLocale(locale)
-    resources.updateConfiguration(configuration, resources.displayMetrics)
-    (context as Activity).recreate()
-}
-
-private fun showTimerEndNotification(context: Context) {
-    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val channel = NotificationChannel(
-        "timer_channel",
-        "Timer Notifications",
-        NotificationManager.IMPORTANCE_LOW
-    ).apply {
-        enableVibration(false)
-        setSound(null, null)
-    }
-    notificationManager.createNotificationChannel(channel)
-
-    val notification = NotificationCompat.Builder(context, "timer_channel")
-        .setContentTitle(context.getString(R.string.app_name))
-        .setContentText(context.getString(R.string.sleep_timer_ended))
-        .setSmallIcon(R.drawable.ic_launcher_foreground)
-        .setPriority(NotificationCompat.PRIORITY_LOW)
-        .setSound(null)
-        .setVibrate(null)
-        .build()
-
-    notificationManager.notify(1, notification)
-}
-
-fun startForegroundService(context: Context, soundResourceIds: List<Int>) {
-    val intent = Intent(context, ForegroundService::class.java).apply {
-        putIntegerArrayListExtra("soundResourceIds", ArrayList(soundResourceIds))
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        context.startForegroundService(intent)
-    } else {
-        context.startService(intent)
-    }
-}
-
-fun stopForegroundService(context: Context) {
-    val intent = Intent(context, ForegroundService::class.java)
-    context.stopService(intent)
+    LanguageManager.setSelectedLanguage(context, languageCode)
+    (context as? Activity)?.recreate()
 }
 
 @Composable
 fun ObserveLifecycle(
     lifecycleOwner: LifecycleOwner,
-    viewModel: MainViewModel,
-    onStart: () -> Unit = {},
-    onStop: () -> Unit = {},
-    onDestroy: () -> Unit = {}
+    context: Context,
+    viewModel: MainViewModel
 ) {
-    DisposableEffect(lifecycleOwner) {
+    val activity = context as? Activity
+    DisposableEffect(lifecycleOwner, activity, viewModel) {
         val lifecycleObserver = LifecycleEventObserver { _, event ->
+            val isChangingConfigurations = activity?.isChangingConfigurations == true
             when (event) {
-                Lifecycle.Event.ON_START -> onStart()
                 Lifecycle.Event.ON_STOP -> {
-                    if (!viewModel.playInBackground.value) {
-                        viewModel.stopAllPlayers(viewModel.mediaPlayersMap.values.firstOrNull()?.context ?: return@LifecycleEventObserver)
+                    if (!isChangingConfigurations && !viewModel.playInBackground.value) {
+                        Timber.d("App backgrounded with background playback disabled; stopping sounds.")
+                        viewModel.stopAllPlayers(context)
                     }
-                    onStop()
                 }
-                Lifecycle.Event.ON_DESTROY -> onDestroy()
+                Lifecycle.Event.ON_DESTROY -> {
+                    if (!isChangingConfigurations &&
+                        (!viewModel.playInBackground.value || !SoundManager.isAnySoundPlaying())
+                    ) {
+                        Timber.d("Activity destroyed; stopping sounds and foreground service.")
+                        viewModel.stopAllPlayers(context)
+                    }
+                }
                 else -> {}
             }
         }
@@ -708,10 +732,8 @@ fun ObserveLifecycle(
     }
 }
 
-
-
 @Preview(showBackground = true)
 @Composable
 fun DefaultPreview() {
-    MainScreen(viewModel = MainViewModel(), onThemeSelected = {}, onNotificationPermissionGranted = {})
+    MainScreen(onThemeSelected = {})
 }

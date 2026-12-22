@@ -8,9 +8,9 @@ import timber.log.Timber
 
 class MainViewModel : ViewModel() {
     val mediaPlayersMap get() = SoundManager.mediaPlayersMap
+    val remainingTimeSeconds: State<Int?> get() = SoundManager.remainingTimeSeconds
 
     private var soundPreferences: SoundPreferences? = null
-    private var lastSavedPlayingSounds: Set<Int> = emptySet()
 
     private val _playInBackground = mutableStateOf(true)
     val playInBackground: State<Boolean> get() = _playInBackground
@@ -18,7 +18,7 @@ class MainViewModel : ViewModel() {
     fun initialize(context: Context) {
         Timber.d("Initializing MainViewModel")
         SoundManager.initialize(context)
-        soundPreferences = SoundPreferences(context)
+        soundPreferences = SoundPreferences(context.applicationContext)
         _playInBackground.value = soundPreferences?.getPlayInBackground() ?: true
     }
 
@@ -27,8 +27,15 @@ class MainViewModel : ViewModel() {
         soundPreferences?.setPlayInBackground(enabled)
     }
 
+    fun toggleSound(buttonData: ButtonData, context: Context) {
+        if (buttonData.isPlaying.value) {
+            SoundManager.pauseSound(buttonData, context)
+        } else {
+            SoundManager.prepareAndStartMediaPlayer(buttonData, context)
+        }
+    }
+
     fun stopAllPlayers(context: Context) {
-        savePlayingSounds()
         SoundManager.stopAllPlayers(context)
     }
 
@@ -36,21 +43,15 @@ class MainViewModel : ViewModel() {
         SoundManager.resumePlayers(context)
     }
 
-    fun savePlayingSounds(saveLastSaved: Boolean = false) {
-        val playingSounds = if (saveLastSaved) {
-            lastSavedPlayingSounds
-        } else {
-            mediaPlayersMap.values
-                .filter { it.isPlaying.value }
-                .map { it.rawResourceId }
-                .toSet()
-        }
-        lastSavedPlayingSounds = playingSounds
-        Timber.d("Saving playing sounds: $playingSounds")
-        soundPreferences?.savePlayingSounds(playingSounds)
-    }
-
     fun prepareAndStartMediaPlayer(buttonData: ButtonData, context: Context) {
         SoundManager.prepareAndStartMediaPlayer(buttonData, context)
+    }
+
+    fun startTimer(minutes: Int, context: Context) {
+        SoundManager.startSleepTimer(minutes, context)
+    }
+
+    fun cancelTimer() {
+        SoundManager.cancelSleepTimer()
     }
 }

@@ -3,24 +3,25 @@ package com.leonidshutov.purga
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.ContextCompat
 import timber.log.Timber
 
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         when (intent?.action) {
-            "STOP_ALL" -> {
+            ForegroundService.ACTION_STOP_ALL -> {
                 Timber.d("Stop All action received")
                 val stopIntent = Intent(context, ForegroundService::class.java).apply {
-                    action = "STOP_ALL"
+                    action = ForegroundService.ACTION_STOP_ALL
                 }
-                context.startService(stopIntent)
+                ContextCompat.startForegroundService(context, stopIntent)
             }
-            "RESUME" -> {
+            ForegroundService.ACTION_RESUME -> {
                 Timber.d("Resume action received")
                 val resumeIntent = Intent(context, ForegroundService::class.java).apply {
-                    action = "RESUME"
+                    action = ForegroundService.ACTION_RESUME
                 }
-                context.startService(resumeIntent)
+                ContextCompat.startForegroundService(context, resumeIntent)
             }
         }
     }

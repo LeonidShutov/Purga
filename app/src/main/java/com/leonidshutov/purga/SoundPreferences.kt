@@ -12,7 +12,10 @@ class SoundPreferences(context: Context) {
     }
 
     fun getPlayingSounds(): Set<Int> {
-        val playingSounds = sharedPreferences.getStringSet("playing_sounds", emptySet())?.map { it.toInt() }?.toSet() ?: emptySet()
+        val playingSounds = sharedPreferences.getStringSet("playing_sounds", emptySet())
+            ?.mapNotNull { it.toIntOrNull() }
+            ?.toSet()
+            ?: emptySet()
         Timber.d("Retrieved playing sounds: $playingSounds")
         return playingSounds
     }
