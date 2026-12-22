@@ -545,7 +545,9 @@ fun ExpandableSoundGroup(groupName: String, sounds: List<ButtonData>, viewModel:
     ) {
         Column {
             ListItem(
-                headlineContent = { Text(text = groupName, style = MaterialTheme.typography.titleMedium) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { isExpanded = !isExpanded },
                 trailingContent = {
                     IconButton(onClick = { isExpanded = !isExpanded }) {
                         Icon(
@@ -555,11 +557,10 @@ fun ExpandableSoundGroup(groupName: String, sounds: List<ButtonData>, viewModel:
                             contentDescription = if (isExpanded) "Collapse" else "Expand"
                         )
                     }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { isExpanded = !isExpanded }
-            )
+                }
+            ) {
+                Text(text = groupName, style = MaterialTheme.typography.titleMedium)
+            }
             AnimatedVisibility(
                 visible = isExpanded,
                 enter = expandVertically(),
@@ -578,7 +579,7 @@ fun ExpandableSoundGroup(groupName: String, sounds: List<ButtonData>, viewModel:
 
 @Composable
 fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Context) {
-    val sliderValue = remember(buttonData.rawResourceId) { mutableFloatStateOf(buttonData.volume) }
+    val sliderState = remember(buttonData.rawResourceId) { SliderState(value = buttonData.volume) }
 
     val backgroundColor by animateColorAsState(
         targetValue = if (buttonData.isPlaying.value) {
@@ -634,9 +635,9 @@ fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Conte
                 exit = shrinkVertically()
             ) {
                 Slider(
-                    value = sliderValue.floatValue,
+                    state = sliderState,
                     onValueChange = { newValue ->
-                        sliderValue.floatValue = newValue
+                        sliderState.value = newValue
                         buttonData.volume = newValue
                         buttonData.mediaPlayer.setVolume(newValue, newValue)
                     },

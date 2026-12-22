@@ -24,9 +24,9 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 
 ## Tech Stack
 
-- **Language:** Kotlin 2.1.21
-- **Build System:** Android Gradle Plugin (AGP) 8.8.0, Gradle 8.10.2
-- **UI Framework:** Jetpack Compose (BOM 2025.07.00), Material 3, edge-to-edge
+- **Language:** Kotlin 2.5.0
+- **Build System:** Android Gradle Plugin (AGP) 9.5.3 (built-in Kotlin), Gradle 9.9.4
+- **UI Framework:** Jetpack Compose (BOM 2026.12.00), Material 3 1.5.0, edge-to-edge
 - **Architecture:** MVVM (`MainViewModel`) with `SoundManager` singleton
 - **Background Work:** Foreground Service (`mediaPlayback`) for continuous audio playback
 - **Dependency Injection:** Manual
@@ -37,9 +37,9 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 
 - **Android Versioning:**
   - `minSdk`: 29 (Android 10)
-  - `targetSdk`: 35 (Android 15)
-  - `compileSdk`: 35 (Android 15)
-- **IDE / JDK Compatibility:** Android Studio 2024.2.2 (bundled JBR 21) supports up to AGP 8.8.0. When running `./gradlew` from a terminal with a newer system JDK (e.g., JDK 25), set `JAVA_HOME` to JBR 21 or JDK 17 because Gradle 8.10.2 does not run on JDK 25.
+  - `targetSdk`: 36 (Android 16 — meets Google Play's August 31, 2026 requirement)
+  - `compileSdk`: 37.1 (required by Compose BOM 2026.12.00)
+- **IDE / JDK Compatibility:** Use JDK 21 (or compatible JBR for Android Studio with AGP 9.5.x).
 - **Coding Style:** Follow standard Kotlin and Compose best practices.
 - **Naming Conventions:** Standard Android/Kotlin naming.
 
@@ -51,9 +51,11 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 - **Playback, Volume, & Lifecycle Bugs:** Restored per-sound volume after `MediaPlayer.reset()`, preserved active sound selection on `stopAllPlayers` so Play/Resume works from UI and notification, preserved playback and sleep timer across configuration changes (`isChangingConfigurations`) and backgrounding, avoided notification ID collisions (foreground ID `1`, timer-end ID `2`), and switched notification actions to `ContextCompat.startForegroundService`.
 - **Theme & Locale Persistence:** Added `LanguageManager` and `SoundManager.refreshLabels` so language choices persist across restarts and update sound labels; fixed `"system"` theme to follow `isSystemInDarkTheme()`.
 - **Vertical Scrolling & Edge-to-Edge:** Added `verticalScroll` with a visible `Modifier.verticalScrollbar` indicator on `SoundGroups`, scrollable settings/dialogs, and `enableEdgeToEdge()` with safe-drawing insets.
+- **Material 3 1.5.0 Deprecations & Play Compliance:** Migrated `ListItem` to trailing `content` lambda and `Slider` to `SliderState`; bumped `targetSdk` to `36` (Android 16), added explicit `android:exported="false"` on internal receiver/service, and disabled Play App Bundle language splitting (`bundle.language.enableSplit = false`) so in-app EN/RU switching works in Play installs.
 
 ## Development Tasks
 
 1. **DONE:** Update project to follow current Android practices (Kotlin version, Compose compiler, etc.).
 2. **DONE:** Investigate and fix the crash in release/distribution builds.
-3. **DONE:** Fix playback/lifecycle/theme/locale bugs, upgrade dependencies to the latest AGP 8.8.0-compatible stack (`compileSdk = 35`, `targetSdk = 35`, Java 21, Kotlin 2.1.21, Compose BOM `2025.07.00`), and add vertical scrolling with a visible scrollbar indicator.
+3. **DONE:** Fix playback/lifecycle/theme/locale bugs and add vertical scrolling with a visible scrollbar indicator.
+4. **DONE:** Upgrade to Gradle 9.9.4, AGP 9.5.3 (built-in Kotlin), Kotlin Compose plugin 2.5.0, Compose BOM 2026.12.00, `compileSdk = 37.1`, `targetSdk = 36`, latest AndroidX dependencies, fix Material 3 1.5.0 deprecation warnings, and validate Google Play compliance.
