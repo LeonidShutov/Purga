@@ -2,6 +2,7 @@ package com.leonidshutov.purga
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.core.content.edit
 import java.util.Locale
 
 object LanguageManager {
@@ -16,7 +17,7 @@ object LanguageManager {
 
     fun setSelectedLanguage(context: Context, languageCode: String) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_LANGUAGE, languageCode).apply()
+        prefs.edit { putString(KEY_LANGUAGE, languageCode) }
     }
 
     /**

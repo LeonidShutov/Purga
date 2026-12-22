@@ -20,6 +20,38 @@ object SoundManager {
     private const val TIMER_NOTIFICATION_ID = 2
     private const val TIMER_CHANNEL_ID = "timer_channel"
 
+    private data class SoundEntry(
+        val rawResourceId: Int,
+        val fileName: String,
+        val labelResId: Int
+    )
+
+    private val soundCatalog = listOf(
+        SoundEntry(R.raw.animals_humpbackwhale, "animals_humpbackwhale", R.string.sound_animals_humpbackwhale),
+        SoundEntry(R.raw.animals_humpbackwhale2, "animals_humpbackwhale2", R.string.sound_animals_humpbackwhale2),
+        SoundEntry(R.raw.birds, "birds", R.string.sound_birds),
+        SoundEntry(R.raw.birds2, "birds2", R.string.sound_birds2),
+        SoundEntry(R.raw.birds3, "birds3", R.string.sound_birds3),
+        SoundEntry(R.raw.birds_parrots, "birds_parrots", R.string.sound_birds_parrots),
+        SoundEntry(R.raw.birds_seagulls, "birds_seagulls", R.string.sound_birds_seagulls),
+        SoundEntry(R.raw.birds_snowgoose, "birds_snowgoose", R.string.sound_birds_snowgoose),
+        SoundEntry(R.raw.forest_bonfire, "forest_bonfire", R.string.sound_forest_bonfire),
+        SoundEntry(R.raw.forest_night, "forest_night", R.string.sound_forest_night),
+        SoundEntry(R.raw.forest_rainforest, "forest_rainforest", R.string.sound_forest_rainforest),
+        SoundEntry(R.raw.water_marsh, "water_marsh", R.string.sound_water_marsh),
+        SoundEntry(R.raw.water_mountainstream, "water_mountainstream", R.string.sound_water_mountainstream),
+        SoundEntry(R.raw.water_riverside, "water_riverside", R.string.sound_water_riverside),
+        SoundEntry(R.raw.water_seacliffs, "water_seacliffs", R.string.sound_water_seacliffs),
+        SoundEntry(R.raw.weather_blizzard, "weather_blizzard", R.string.sound_weather_blizzard),
+        SoundEntry(R.raw.weather_blizzard2, "weather_blizzard2", R.string.sound_weather_blizzard2),
+        SoundEntry(R.raw.weather_hail, "weather_hail", R.string.sound_weather_hail),
+        SoundEntry(R.raw.weather_lakesounds, "weather_lakesounds", R.string.sound_weather_lakesounds),
+        SoundEntry(R.raw.weather_thunder, "weather_thunder", R.string.sound_weather_thunder),
+        SoundEntry(R.raw.weather_winter, "weather_winter", R.string.sound_weather_winter)
+    )
+
+    private val labelResByFileName = soundCatalog.associate { it.fileName to it.labelResId }
+
     private val _mediaPlayersMap = mutableStateMapOf<Int, ButtonData>()
     val mediaPlayersMap: Map<Int, ButtonData> get() = _mediaPlayersMap
 
@@ -71,32 +103,16 @@ object SoundManager {
     }
 
     private fun resolveLabel(context: Context, fileName: String): String {
-        val labelResId = context.resources.getIdentifier("sound_${fileName}", "string", context.packageName)
-        return if (labelResId != 0) context.getString(labelResId) else fileName
+        val labelResId = labelResByFileName[fileName] ?: return fileName
+        return context.getString(labelResId)
     }
 
-    private fun loadSoundResources(context: Context): List<Triple<Int, String, String>> {
-        val soundResources = mutableListOf<Triple<Int, String, String>>()
-        val rawClass = R.raw::class.java
-        val rawFields = rawClass.fields
-
-        for (field in rawFields) {
-            try {
-                if (java.lang.reflect.Modifier.isStatic(field.modifiers)) {
-                    val resourceId = field.getInt(null)
-                    val fileName = context.resources.getResourceEntryName(resourceId)
-                    if (fileName == "keep") continue // Ignore keep.xml
-
-                    val label = resolveLabel(context, fileName)
-                    Timber.d("Loaded sound: resourceId=$resourceId, fileName=$fileName, label=$label")
-                    soundResources.add(Triple(resourceId, fileName, label))
-                }
-            } catch (e: Exception) {
-                Timber.e(e, "Error loading sound resource from field: ${field.name}")
-            }
+    private fun loadSoundResources(context: Context): List<Triple<Int, String, String>> =
+        soundCatalog.map { entry ->
+            val label = context.getString(entry.labelResId)
+            Timber.d("Loaded sound: resourceId=${entry.rawResourceId}, fileName=${entry.fileName}, label=$label")
+            Triple(entry.rawResourceId, entry.fileName, label)
         }
-        return soundResources.sortedBy { it.second }
-    }
 
     fun getButtonData(resourceId: Int): ButtonData? = _mediaPlayersMap[resourceId]
 

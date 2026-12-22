@@ -1,6 +1,7 @@
 package com.leonidshutov.purga
 
 import android.content.Context
+import androidx.core.content.edit
 
 class ThemeManager(context: Context) {
     private val sharedPreferences = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
@@ -10,6 +11,6 @@ class ThemeManager(context: Context) {
     }
 
     fun setSelectedTheme(theme: String) {
-        sharedPreferences.edit().putString("theme", theme).apply()
+        sharedPreferences.edit { putString("theme", theme) }
     }
 }

@@ -1,6 +1,7 @@
 package com.leonidshutov.purga
 
 import android.content.Context
+import androidx.core.content.edit
 import timber.log.Timber
 
 class SoundPreferences(context: Context) {
@@ -8,7 +9,7 @@ class SoundPreferences(context: Context) {
 
     fun savePlayingSounds(soundIds: Set<Int>) {
         Timber.d("Saving playing sounds: $soundIds")
-        sharedPreferences.edit().putStringSet("playing_sounds", soundIds.map { it.toString() }.toSet()).apply()
+        sharedPreferences.edit { putStringSet("playing_sounds", soundIds.map { it.toString() }.toSet()) }
     }
 
     fun getPlayingSounds(): Set<Int> {
@@ -22,7 +23,7 @@ class SoundPreferences(context: Context) {
 
     // Add new preference for playing sounds in the background
     fun setPlayInBackground(enabled: Boolean) {
-        sharedPreferences.edit().putBoolean("play_in_background", enabled).apply()
+        sharedPreferences.edit { putBoolean("play_in_background", enabled) }
     }
 
     fun getPlayInBackground(): Boolean {
