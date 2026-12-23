@@ -182,11 +182,14 @@ class ForegroundService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!SoundManager.isAnySoundPlaying()) {
-            cancelNotification()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+        Timber.d("App task removed from recents; stopping playback and service.")
+        SoundManager.stopAllPlayers(applicationContext, stopService = false)
+        cancelNotification()
+        if (::mediaSession.isInitialized) {
+            mediaSession.isActive = false
         }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
         super.onTaskRemoved(rootIntent)
     }
 

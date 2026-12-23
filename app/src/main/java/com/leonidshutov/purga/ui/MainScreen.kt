@@ -849,10 +849,12 @@ private fun ObserveLifecycle(
                     }
                 }
                 Lifecycle.Event.ON_DESTROY -> {
-                    if (!isChangingConfigurations &&
-                        (!viewModel.playInBackground.value || !SoundManager.isAnySoundPlaying())
+                    val isUserClosing = activity?.isFinishing == true && !isChangingConfigurations
+                    if (isUserClosing ||
+                        (!isChangingConfigurations &&
+                            (!viewModel.playInBackground.value || !SoundManager.isAnySoundPlaying()))
                     ) {
-                        Timber.d("Activity destroyed; stopping sounds and foreground service.")
+                        Timber.d("Activity destroyed (isUserClosing=$isUserClosing); stopping sounds and foreground service.")
                         viewModel.stopAllPlayers(context)
                     }
                 }
