@@ -30,6 +30,8 @@ class ForegroundService : Service() {
         const val ACTION_RESUME = "RESUME"
         const val ACTION_SYNC = "SYNC"
         const val ACTION_REFRESH = "REFRESH"
+        const val ACTION_ADD_TIMER_15 = "ADD_TIMER_15"
+        private const val CUSTOM_ACTION_ADD_15 = "com.leonidshutov.purga.ADD_TIMER_15"
         private const val CHANNEL_ID = "purga_channel"
         private const val NOTIFICATION_ID = 1
         private const val ARTWORK_SIZE_PX = 256
@@ -150,6 +152,14 @@ class ForegroundService : Service() {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
+
+                override fun onCustomAction(action: String, extras: android.os.Bundle?) {
+                    if (action == CUSTOM_ACTION_ADD_15) {
+                        Timber.d("MediaSession custom action +15 min timer")
+                        SoundManager.addSleepTimerMinutes(15, applicationContext)
+                        updateNotification(isPlaying = SoundManager.isAnySoundPlaying())
+                    }
+                }
             })
         }
 
@@ -184,6 +194,18 @@ class ForegroundService : Service() {
         createNotificationChannel()
 
         when (intent?.action) {
+            ACTION_ADD_TIMER_15 -> {
+                Timber.d("+15 min timer action received in service")
+                SoundManager.addSleepTimerMinutes(15, applicationContext)
+                if (SoundManager.isAnySoundPlaying()) {
+                    val notification = updateMediaSessionAndBuildNotification(isPlaying = true)
+                    if (!promoteToForeground(notification)) {
+                        stopSelf()
+                    }
+                } else {
+                    transitionToPausedNotification()
+                }
+            }
             ACTION_PAUSE -> {
                 Timber.d("Pause action received in service")
                 SoundManager.pauseAllPlayers(applicationContext, keepPausedNotification = false)
@@ -351,6 +373,7 @@ class ForegroundService : Service() {
                 }
                 .build()
         )
+        val addTimerLabel = localizedContext.getString(R.string.notification_add_timer_15)
         mediaSession.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(playbackActions)
@@ -358,6 +381,13 @@ class ForegroundService : Service() {
                     if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN,
                     if (isPlaying) 1.0f else 0.0f
+                )
+                .addCustomAction(
+                    PlaybackState.CustomAction.Builder(
+                        CUSTOM_ACTION_ADD_15,
+                        addTimerLabel,
+                        R.drawable.ic_sleep_timer
+                    ).build()
                 )
                 .build()
         )
@@ -376,6 +406,12 @@ class ForegroundService : Service() {
             Icon.createWithResource(this, R.drawable.ic_stop),
             localizedContext.getString(R.string.stop),
             buildActionPendingIntent(2, ACTION_STOP_ALL)
+        ).build()
+
+        val addTimerAction = Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_sleep_timer),
+            addTimerLabel,
+            buildActionPendingIntent(4, ACTION_ADD_TIMER_15)
         ).build()
 
         val mediaStyle = Notification.MediaStyle()
@@ -397,6 +433,7 @@ class ForegroundService : Service() {
             .setOngoing(isPlaying)
             .addAction(playPauseAction)
             .addAction(stopAction)
+            .addAction(addTimerAction)
             .setStyle(mediaStyle)
             .build()
     }

@@ -44,6 +44,16 @@ class SleepTimerUtilsTest {
     }
 
     @Test
+    fun computeFadeMultiplier_handlesBoundariesAndDisabled() {
+        assertEquals(1f, SleepTimerUtils.computeFadeMultiplier(1_000L, 0L), 0.0001f)
+        assertEquals(1f, SleepTimerUtils.computeFadeMultiplier(30_000L, 15_000L), 0.0001f)
+        assertEquals(1f, SleepTimerUtils.computeFadeMultiplier(15_000L, 15_000L), 0.0001f)
+        assertEquals(0.5f, SleepTimerUtils.computeFadeMultiplier(7_500L, 15_000L), 0.0001f)
+        assertEquals(0f, SleepTimerUtils.computeFadeMultiplier(0L, 15_000L), 0.0001f)
+        assertEquals(0f, SleepTimerUtils.computeFadeMultiplier(-100L, 15_000L), 0.0001f)
+    }
+
+    @Test
     fun formatRemainingTime_formatsUnderAndOverOneHour() {
         assertEquals("00:00", SleepTimerUtils.formatRemainingTime(0, Locale.US))
         assertEquals("00:00", SleepTimerUtils.formatRemainingTime(-5, Locale.US))

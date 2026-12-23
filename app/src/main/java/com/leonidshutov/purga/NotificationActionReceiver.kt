@@ -8,6 +8,14 @@ import timber.log.Timber
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         when (intent?.action) {
+            ForegroundService.ACTION_ADD_TIMER_15 -> {
+                Timber.d("+15 min timer action received")
+                val timerIntent = Intent(context, ForegroundService::class.java).apply {
+                    action = ForegroundService.ACTION_ADD_TIMER_15
+                }
+                runCatching { context.startService(timerIntent) }
+                    .onFailure { e -> Timber.w(e, "Unable to deliver +15 min timer action") }
+            }
             ForegroundService.ACTION_PAUSE -> {
                 Timber.d("Pause action received")
                 val pauseIntent = Intent(context, ForegroundService::class.java).apply {

@@ -9,6 +9,8 @@
     <string name="custom_duration">Свой таймер (в минутах)</string>
     <string name="set_custom_timer">Установить свой таймер</string>
     <string name="cancel">Отмена</string>
+    <string name="save">Сохранить</string>
+    <string name="delete">Удалить</string>
     <string name="minutes">минуты</string>
     <string name="sleep_timer_ended">Таймер сна завершен</string>
     <string name="playing_nature_sounds">Звуки природы</string>
@@ -18,8 +20,15 @@
         <item quantity="many">Воспроизводится %1$d звуков</item>
         <item quantity="other">Воспроизводится %1$d звуков</item>
     </plurals>
+    <plurals name="active_badge">
+        <item quantity="one">%1$d активен</item>
+        <item quantity="few">%1$d активны</item>
+        <item quantity="many">%1$d активных</item>
+        <item quantity="other">%1$d активных</item>
+    </plurals>
     <string name="notification_timer_suffix">%1$s • Таймер %2$d мин</string>
-    <string name="remaining_time">Осталось: %1$s</string>
+    <string name="notification_add_timer_15">+15 мин</string>
+    <string name="remaining_time">%1$s</string>
     <string name="notification_permission_required">Для отображения элементов управления воспроизведением требуется разрешение на уведомления.</string>
     <string name="settings">Настройки</string>
     <string name="close">Закрыть</string>
@@ -31,6 +40,47 @@
     <string name="no_sounds_selected">Выберите звук для воспроизведения</string>
     <string name="notification_channel_playback">Управление воспроизведением</string>
     <string name="notification_channel_timer">Таймер сна</string>
+
+    <!-- Now playing & favorites -->
+    <string name="now_playing">Сейчас играет</string>
+    <string name="active_mix">Активный микс</string>
+    <string name="favorites">Избранное</string>
+    <string name="play_favorites">Включить избранное</string>
+    <string name="add_to_favorites">Добавить в избранное</string>
+    <string name="remove_from_favorites">Убрать из избранного</string>
+    <string name="no_favorites_yet">Отметьте любимые звуки звездочкой для быстрого доступа</string>
+
+    <!-- Custom sounds -->
+    <string name="group_custom">Мои звуки</string>
+    <string name="add_custom_sound">Добавить MP3 / аудио</string>
+    <string name="no_custom_sounds">Импортируйте свои MP3 или аудиофайлы и смешивайте их со звуками природы</string>
+    <string name="custom_sound_added">Добавлено: %1$s</string>
+    <string name="custom_sound_error">Не удалось импортировать аудиофайл</string>
+    <string name="rename_sound">Переименовать звук</string>
+    <string name="sound_name">Название звука</string>
+    <string name="delete_sound_title">Удалить свой звук?</string>
+    <string name="delete_sound_message">Удалить «%1$s» из раздела «Мои звуки»?</string>
+
+    <!-- Settings sections & options -->
+    <string name="section_appearance">Внешний вид и язык</string>
+    <string name="section_audio">Аудио</string>
+    <string name="section_display">Экран</string>
+    <string name="section_about">О приложении</string>
+    <string name="master_volume">Общая громкость</string>
+    <string name="volume_percent">%1$d%%</string>
+    <string name="fade_duration">Затухание и плавный старт</string>
+    <string name="fade_off">Выкл</string>
+    <string name="fade_seconds">%1$dс</string>
+    <string name="mix_with_other_apps">Смешивать с другими приложениями</string>
+    <string name="mix_with_other_apps_desc">Не ставить на паузу музыку или подкасты</string>
+    <string name="auto_resume">Автозапуск при открытии</string>
+    <string name="auto_resume_desc">Восстанавливать последний микс при запуске</string>
+    <string name="keep_screen_on">Не выключать экран</string>
+    <string name="keep_screen_on_desc">Экран остается включенным, пока приложение открыто</string>
+    <string name="reset_volumes">Сбросить всю громкость</string>
+    <string name="volumes_reset">Громкость сброшена до 100%%</string>
+    <string name="app_version">Версия %1$s (%2$d)</string>
+    <string name="privacy_policy">Политика конфиденциальности</string>
 
     <!-- Language settings -->
     <string name="language">Язык</string>

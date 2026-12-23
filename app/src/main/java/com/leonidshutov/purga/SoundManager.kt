@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
@@ -28,11 +29,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.io.File
 
 object SoundManager {
     private const val TIMER_NOTIFICATION_ID = 2
     private const val TIMER_CHANNEL_ID = "timer_channel"
     private const val DUCK_VOLUME_FACTOR = 0.25f
+    private const val FADE_IN_DURATION_MS = 1000L
+    private const val FADE_STEP_MS = 50L
 
     private data class SoundEntry(
         val rawResourceId: Int,
@@ -80,22 +84,28 @@ object SoundManager {
             .build()
     }
 
-    private val _mediaPlayersMap = mutableStateMapOf<Int, ButtonData>()
-    val mediaPlayersMap: Map<Int, ButtonData> get() = _mediaPlayersMap
+    private val _mediaPlayersMap = mutableStateMapOf<String, ButtonData>()
+    val mediaPlayersMap: Map<String, ButtonData> get() = _mediaPlayersMap
 
-    private val activePlayers = mutableMapOf<Int, ExoPlayer>()
+    private val activePlayers = mutableMapOf<String, ExoPlayer>()
+    private val fadeInJobs = mutableMapOf<String, Job>()
 
     private val _remainingTimeSeconds = mutableStateOf<Int?>(null)
     val remainingTimeSeconds: State<Int?> get() = _remainingTimeSeconds
 
+    private val _masterVolume = mutableFloatStateOf(1.0f)
+    val masterVolume: State<Float> get() = _masterVolume
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var timerJob: Job? = null
+    private var timerEndElapsedMs: Long = 0L
     private var isInitialized = false
 
     private var appContextRef: Context? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var hasAudioFocus = false
     private var isDucked = false
+    private var timerFadeMultiplier = 1f
     private var transientlyPausedKeys: Set<String> = emptySet()
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
@@ -111,7 +121,7 @@ object SoundManager {
                     val keysToResume = transientlyPausedKeys
                     transientlyPausedKeys = emptySet()
                     keysToResume.forEach { key ->
-                        getButtonDataByFileName(key)?.let { buttonData ->
+                        getButtonDataByKey(key)?.let { buttonData ->
                             prepareAndStartMediaPlayer(buttonData, ctx, syncService = false)
                         }
                     }
@@ -143,29 +153,55 @@ object SoundManager {
     }
 
     fun initialize(context: Context) {
-        appContextRef = context.applicationContext
+        val appContext = context.applicationContext
+        appContextRef = appContext
         if (isInitialized) {
             refreshLabels(context)
             return
         }
         Timber.d("Initializing SoundManager catalog (lazy ExoPlayer creation)")
+        val prefs = SoundPreferences(appContext)
+        val savedVolumes = prefs.getSoundVolumes()
+        val favorites = prefs.getFavorites()
+        _masterVolume.floatValue = prefs.getMasterVolume()
+
         soundCatalog.forEach { entry ->
             val label = context.getString(entry.labelResId)
-            _mediaPlayersMap[entry.rawResourceId] = ButtonData(
+            val key = entry.fileName
+            _mediaPlayersMap[key] = ButtonData(
+                key = key,
                 rawResourceId = entry.rawResourceId,
                 fileName = entry.fileName,
-                label = label
+                label = label,
+                volume = savedVolumes[key] ?: 1.0f,
+                isFavorite = mutableStateOf(key in favorites),
+                isCustom = false
             )
         }
+
+        val customRepo = CustomSoundRepository(appContext)
+        customRepo.getAll().forEach { entry ->
+            _mediaPlayersMap[entry.id] = ButtonData(
+                key = entry.id,
+                fileName = entry.id,
+                label = entry.displayName,
+                volume = savedVolumes[entry.id] ?: 1.0f,
+                isFavorite = mutableStateOf(entry.id in favorites),
+                isCustom = true,
+                customFilePath = customRepo.getFile(entry).absolutePath
+            )
+        }
+
         isInitialized = true
     }
 
     fun refreshLabels(context: Context) {
         var changed = false
-        _mediaPlayersMap.entries.toList().forEach { (rawResourceId, buttonData) ->
+        _mediaPlayersMap.entries.toList().forEach { (key, buttonData) ->
+            if (buttonData.isCustom) return@forEach
             val updatedLabel = resolveLabel(context, buttonData.fileName)
             if (buttonData.label != updatedLabel) {
-                _mediaPlayersMap[rawResourceId] = buttonData.copy(label = updatedLabel)
+                _mediaPlayersMap[key] = buttonData.copy(label = updatedLabel)
                 changed = true
             }
         }
@@ -179,18 +215,21 @@ object SoundManager {
         return context.getString(labelResId)
     }
 
-    fun getButtonDataByFileName(fileName: String): ButtonData? =
-        _mediaPlayersMap.values.firstOrNull { it.fileName == fileName }
+    fun getButtonDataByKey(key: String): ButtonData? = _mediaPlayersMap[key]
 
     fun isAnySoundPlaying(): Boolean = _mediaPlayersMap.values.any { it.isPlaying.value }
+
+    fun getActiveSounds(): List<ButtonData> =
+        _mediaPlayersMap.values.filter { it.isPlaying.value }.sortedBy { it.label }
+
+    fun getFavoriteSounds(): List<ButtonData> =
+        _mediaPlayersMap.values.filter { it.isFavorite.value }.sortedBy { it.label }
 
     private fun getCurrentlyPlayingKeys(): Set<String> =
         _mediaPlayersMap.values
             .filter { it.isPlaying.value }
-            .map { it.fileName }
+            .map { it.key }
             .toSet()
-
-    fun getActiveSoundCount(): Int = _mediaPlayersMap.values.count { it.isPlaying.value }
 
     /**
      * Returns localized names of the currently playing sounds, or previously saved sounds if paused.
@@ -199,32 +238,184 @@ object SoundManager {
         val localizedContext = LanguageManager.applyLocale(context)
         val active = _mediaPlayersMap.values
             .filter { it.isPlaying.value }
-            .map { resolveLabel(localizedContext, it.fileName) }
+            .map { if (it.isCustom) it.label else resolveLabel(localizedContext, it.fileName) }
         if (active.isNotEmpty()) {
             return active
         }
         val savedKeys = SoundPreferences(localizedContext.applicationContext).getPlayingSounds()
-        return soundCatalog
-            .filter { it.fileName in savedKeys }
-            .map { localizedContext.getString(it.labelResId) }
-    }
-
-    private fun effectiveVolume(baseVolume: Float): Float =
-        if (isDucked) (baseVolume * DUCK_VOLUME_FACTOR).coerceIn(0f, 1f) else baseVolume.coerceIn(0f, 1f)
-
-    private fun applyAllVolumes() {
-        _mediaPlayersMap.values.forEach { buttonData ->
-            activePlayers[buttonData.rawResourceId]?.volume = effectiveVolume(buttonData.volume)
+        return buildList {
+            soundCatalog
+                .filter { it.fileName in savedKeys }
+                .forEach { add(localizedContext.getString(it.labelResId)) }
+            _mediaPlayersMap.values
+                .filter { it.isCustom && it.key in savedKeys }
+                .forEach { add(it.label) }
         }
     }
 
-    fun setVolume(buttonData: ButtonData, volume: Float) {
+    fun toggleFavorite(buttonData: ButtonData, context: Context) {
+        val appContext = context.applicationContext
+        val newValue = !buttonData.isFavorite.value
+        buttonData.isFavorite.value = newValue
+        val favorites = _mediaPlayersMap.values
+            .filter { it.isFavorite.value }
+            .map { it.key }
+            .toSet()
+        SoundPreferences(appContext).saveFavorites(favorites)
+    }
+
+    fun playFavorites(context: Context): Boolean {
+        val appContext = context.applicationContext
+        val favorites = getFavoriteSounds()
+        if (favorites.isEmpty()) return false
+        if (!requestAudioFocus(appContext)) return false
+        transientlyPausedKeys = emptySet()
+
+        val favoriteKeys = favorites.map { it.key }.toSet()
+        // Pause non-favorite currently playing sounds so Play Favorites switches cleanly
+        _mediaPlayersMap.values
+            .filter { it.isPlaying.value && it.key !in favoriteKeys }
+            .forEach { nonFav ->
+                releasePlayer(nonFav.key)
+                nonFav.isPlaying.value = false
+            }
+
+        favorites.forEach { buttonData ->
+            if (!buttonData.isPlaying.value) {
+                prepareAndStartMediaPlayer(buttonData, appContext, syncService = false)
+            }
+        }
+        val started = isAnySoundPlaying()
+        if (started) {
+            ForegroundService.sync(appContext)
+        } else {
+            abandonAudioFocus(appContext)
+        }
+        return started
+    }
+
+    fun importCustomSound(uri: Uri, context: Context): Result<ButtonData> {
+        val appContext = context.applicationContext
+        val repo = CustomSoundRepository(appContext)
+        return repo.importFromUri(uri).map { entry ->
+            val buttonData = ButtonData(
+                key = entry.id,
+                fileName = entry.id,
+                label = entry.displayName,
+                volume = 1.0f,
+                isFavorite = mutableStateOf(false),
+                isCustom = true,
+                customFilePath = repo.getFile(entry).absolutePath
+            )
+            _mediaPlayersMap[entry.id] = buttonData
+            buttonData
+        }
+    }
+
+    fun renameCustomSound(key: String, newName: String, context: Context): Boolean {
+        val appContext = context.applicationContext
+        val existing = _mediaPlayersMap[key] ?: return false
+        if (!existing.isCustom) return false
+        val trimmed = newName.trim().take(60)
+        if (trimmed.isBlank()) return false
+        val updated = CustomSoundRepository(appContext).rename(key, trimmed)
+        if (updated) {
+            _mediaPlayersMap[key] = existing.copy(label = trimmed)
+            if (existing.isPlaying.value) {
+                ForegroundService.refreshNotification(appContext)
+            }
+        }
+        return updated
+    }
+
+    fun deleteCustomSound(key: String, context: Context): Boolean {
+        val appContext = context.applicationContext
+        val existing = _mediaPlayersMap[key] ?: return false
+        if (!existing.isCustom) return false
+        releasePlayer(key)
+        _mediaPlayersMap.remove(key)
+        val deleted = CustomSoundRepository(appContext).delete(key)
+
+        val prefs = SoundPreferences(appContext)
+        prefs.savePlayingSounds(prefs.getPlayingSounds() - key)
+        prefs.saveFavorites(prefs.getFavorites() - key)
+        val volumes = prefs.getSoundVolumes() - key
+        prefs.saveSoundVolumes(volumes)
+
+        if (existing.isPlaying.value) {
+            if (!isAnySoundPlaying()) {
+                abandonAudioFocus(appContext)
+            }
+            ForegroundService.sync(appContext)
+        }
+        return deleted
+    }
+
+    private fun effectiveVolume(baseVolume: Float, fadeInMultiplier: Float = 1f): Float {
+        val duckFactor = if (isDucked) DUCK_VOLUME_FACTOR else 1f
+        return (baseVolume * _masterVolume.floatValue * timerFadeMultiplier * fadeInMultiplier * duckFactor)
+            .coerceIn(0f, 1f)
+    }
+
+    private fun applyAllVolumes() {
+        _mediaPlayersMap.values.forEach { buttonData ->
+            activePlayers[buttonData.key]?.volume = effectiveVolume(buttonData.volume)
+        }
+    }
+
+    fun setMasterVolume(volume: Float, context: Context? = null) {
+        val clamped = volume.coerceIn(0f, 1f)
+        _masterVolume.floatValue = clamped
+        applyAllVolumes()
+        (context?.applicationContext ?: appContextRef)?.let { ctx ->
+            SoundPreferences(ctx).setMasterVolume(clamped)
+        }
+    }
+
+    fun setVolume(buttonData: ButtonData, volume: Float, persist: Boolean = false) {
         val clamped = volume.coerceIn(0f, 1f)
         buttonData.volume = clamped
-        activePlayers[buttonData.rawResourceId]?.volume = effectiveVolume(clamped)
+        fadeInJobs.remove(buttonData.key)?.cancel()
+        activePlayers[buttonData.key]?.volume = effectiveVolume(clamped)
+        if (persist) {
+            persistSoundVolumes()
+        }
+    }
+
+    fun persistSoundVolumes() {
+        val ctx = appContextRef ?: return
+        val volumes = _mediaPlayersMap.values
+            .filter { it.volume < 0.999f || it.volume != 1.0f }
+            .associate { it.key to it.volume }
+        SoundPreferences(ctx).saveSoundVolumes(volumes)
+    }
+
+    fun resetAllVolumes(context: Context) {
+        val appContext = context.applicationContext
+        _mediaPlayersMap.values.forEach { buttonData ->
+            buttonData.volume = 1.0f
+        }
+        _masterVolume.floatValue = 1.0f
+        applyAllVolumes()
+        val prefs = SoundPreferences(appContext)
+        prefs.resetSoundVolumes()
+        prefs.setMasterVolume(1.0f)
+    }
+
+    fun onMixWithOtherAppsChanged(mixEnabled: Boolean, context: Context) {
+        val appContext = context.applicationContext
+        if (mixEnabled) {
+            abandonAudioFocus(appContext)
+        } else if (isAnySoundPlaying()) {
+            requestAudioFocus(appContext)
+        }
     }
 
     private fun requestAudioFocus(context: Context): Boolean {
+        val prefs = SoundPreferences(context.applicationContext)
+        if (prefs.getMixWithOtherApps()) {
+            return true
+        }
         if (hasAudioFocus) return true
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val request = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -250,27 +441,29 @@ object SoundManager {
         isDucked = false
     }
 
-    private fun releasePlayer(resourceId: Int) {
-        val player = activePlayers.remove(resourceId) ?: return
+    private fun releasePlayer(key: String) {
+        fadeInJobs.remove(key)?.cancel()
+        val player = activePlayers.remove(key) ?: return
         runCatching {
             player.release()
         }.onFailure { e ->
-            Timber.w(e, "Ignoring ExoPlayer release error for resourceId=$resourceId")
+            Timber.w(e, "Ignoring ExoPlayer release error for key=$key")
         }
     }
 
     fun pauseSound(buttonData: ButtonData, context: Context) {
         val appContext = context.applicationContext
-        val resourceId = buttonData.rawResourceId
-        activePlayers[resourceId]?.let { player ->
+        val key = buttonData.key
+        activePlayers[key]?.let { player ->
             buttonData.lastPosition = player.currentPosition.coerceAtLeast(0L).toInt()
         }
-        releasePlayer(resourceId)
+        releasePlayer(key)
         buttonData.isPlaying.value = false
         val activeKeys = getCurrentlyPlayingKeys()
         SoundPreferences(appContext).savePlayingSounds(activeKeys)
         if (activeKeys.isEmpty()) {
             transientlyPausedKeys = emptySet()
+            timerFadeMultiplier = 1f
             abandonAudioFocus(appContext)
         }
         ForegroundService.sync(appContext)
@@ -292,13 +485,13 @@ object SoundManager {
         }
 
         _mediaPlayersMap.values.forEach { buttonData ->
-            val resourceId = buttonData.rawResourceId
-            activePlayers[resourceId]?.let { player ->
+            activePlayers[buttonData.key]?.let { player ->
                 buttonData.lastPosition = player.currentPosition.coerceAtLeast(0L).toInt()
             }
-            releasePlayer(resourceId)
+            releasePlayer(buttonData.key)
             buttonData.isPlaying.value = false
         }
+        timerFadeMultiplier = 1f
 
         if (abandonFocus) {
             transientlyPausedKeys = emptySet()
@@ -321,7 +514,6 @@ object SoundManager {
         val appContext = context.applicationContext
         val currentlyPlayingKeys = getCurrentlyPlayingKeys()
         if (currentlyPlayingKeys.isNotEmpty()) {
-            // Preserve the last active sound set so Play/Resume restores them.
             SoundPreferences(appContext).savePlayingSounds(currentlyPlayingKeys)
         }
 
@@ -330,8 +522,9 @@ object SoundManager {
         }
 
         transientlyPausedKeys = emptySet()
+        timerFadeMultiplier = 1f
         _mediaPlayersMap.values.forEach { buttonData ->
-            releasePlayer(buttonData.rawResourceId)
+            releasePlayer(buttonData.key)
             buttonData.isPlaying.value = false
             buttonData.lastPosition = 0
         }
@@ -359,7 +552,7 @@ object SoundManager {
         }
         transientlyPausedKeys = emptySet()
         playingSoundKeys.forEach { soundKey ->
-            getButtonDataByFileName(soundKey)?.let { buttonData ->
+            getButtonDataByKey(soundKey)?.let { buttonData ->
                 prepareAndStartMediaPlayer(buttonData, appContext, syncService = false)
             }
         }
@@ -380,31 +573,33 @@ object SoundManager {
     ) {
         val appContext = context.applicationContext
         appContextRef = appContext
-        val resourceId = buttonData.rawResourceId
+        val key = buttonData.key
 
         if (!requestAudioFocus(appContext)) {
             return
         }
 
         transientlyPausedKeys = emptySet()
-        releasePlayer(resourceId)
+        releasePlayer(key)
 
         try {
-            val rawUri = Uri.Builder()
-                .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
-                .authority(appContext.packageName)
-                .appendPath(resourceId.toString())
-                .build()
+            val mediaUri = if (buttonData.isCustom && buttonData.customFilePath != null) {
+                Uri.fromFile(File(buttonData.customFilePath))
+            } else {
+                Uri.Builder()
+                    .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
+                    .authority(appContext.packageName)
+                    .appendPath(buttonData.rawResourceId.toString())
+                    .build()
+            }
+
+            val shouldFadeIn = SoundPreferences(appContext).getFadeDurationSeconds() > 0
 
             val player = ExoPlayer.Builder(appContext)
                 .build()
                 .apply {
-                    // Do not let individual players steal audio focus from one another;
-                    // SoundManager manages a single AudioFocusRequest for the whole mix.
                     setAudioAttributes(exoAudioAttributes, /* handleAudioFocus = */ false)
                     setWakeMode(C.WAKE_MODE_LOCAL)
-                    // Disable compressed offload so adding a second sound mixes cleanly in PCM
-                    // without tearing down the first sound's DSP offload track.
                     trackSelectionParameters = trackSelectionParameters
                         .buildUpon()
                         .setAudioOffloadPreferences(
@@ -414,11 +609,11 @@ object SoundManager {
                         )
                         .build()
                     repeatMode = Player.REPEAT_MODE_ONE
-                    volume = effectiveVolume(buttonData.volume)
+                    volume = if (shouldFadeIn) 0f else effectiveVolume(buttonData.volume)
                     addListener(object : Player.Listener {
                         override fun onPlayerError(error: PlaybackException) {
                             Timber.e(error, "ExoPlayer error for: ${buttonData.fileName}")
-                            releasePlayer(resourceId)
+                            releasePlayer(key)
                             buttonData.isPlaying.value = false
                             val activeKeys = getCurrentlyPlayingKeys()
                             SoundPreferences(appContext).savePlayingSounds(activeKeys)
@@ -428,7 +623,7 @@ object SoundManager {
                             ForegroundService.sync(appContext)
                         }
                     })
-                    setMediaItem(MediaItem.fromUri(rawUri))
+                    setMediaItem(MediaItem.fromUri(mediaUri))
                     if (buttonData.lastPosition > 0) {
                         seekTo(buttonData.lastPosition.toLong())
                     }
@@ -436,16 +631,30 @@ object SoundManager {
                     prepare()
                 }
 
-            activePlayers[resourceId] = player
+            activePlayers[key] = player
             buttonData.isPlaying.value = true
             SoundPreferences(appContext).savePlayingSounds(getCurrentlyPlayingKeys())
+
+            if (shouldFadeIn) {
+                fadeInJobs[key] = scope.launch {
+                    val startMs = SystemClock.elapsedRealtime()
+                    while (true) {
+                        val elapsed = SystemClock.elapsedRealtime() - startMs
+                        val progress = (elapsed.toFloat() / FADE_IN_DURATION_MS).coerceIn(0f, 1f)
+                        activePlayers[key]?.volume = effectiveVolume(buttonData.volume, progress)
+                        if (progress >= 1f) break
+                        delay(FADE_STEP_MS)
+                    }
+                    fadeInJobs.remove(key)
+                }
+            }
 
             if (syncService) {
                 ForegroundService.sync(appContext)
             }
         } catch (e: Exception) {
             Timber.e(e, "Error starting ExoPlayer for: ${buttonData.fileName}")
-            releasePlayer(resourceId)
+            releasePlayer(key)
             buttonData.isPlaying.value = false
             val activeKeys = getCurrentlyPlayingKeys()
             SoundPreferences(appContext).savePlayingSounds(activeKeys)
@@ -458,15 +667,30 @@ object SoundManager {
         }
     }
 
+    fun addSleepTimerMinutes(extraMinutes: Int, context: Context) {
+        val appContext = context.applicationContext
+        val now = SystemClock.elapsedRealtime()
+        if (timerJob != null && timerEndElapsedMs > now) {
+            val remainingMinutes = ((timerEndElapsedMs - now) / 60_000L).toInt()
+            val newTotalMinutes = (remainingMinutes + extraMinutes)
+                .coerceIn(SleepTimerUtils.MIN_MINUTES, SleepTimerUtils.MAX_MINUTES)
+            startSleepTimer(newTotalMinutes, appContext)
+        } else {
+            startSleepTimer(extraMinutes, appContext)
+        }
+    }
+
     fun startSleepTimer(minutes: Int, context: Context) {
         if (minutes <= 0) return
         val appContext = context.applicationContext
         val durationMs = SleepTimerUtils.minutesToDurationMs(minutes)
-        val endTimeElapsedMs = SystemClock.elapsedRealtime() + durationMs
+        timerEndElapsedMs = SystemClock.elapsedRealtime() + durationMs
+        timerFadeMultiplier = 1f
+        applyAllVolumes()
 
         timerJob?.cancel()
         val initialRemaining = SleepTimerUtils.computeRemainingSeconds(
-            endTimeElapsedMs = endTimeElapsedMs,
+            endTimeElapsedMs = timerEndElapsedMs,
             nowElapsedMs = SystemClock.elapsedRealtime()
         )
         _remainingTimeSeconds.value = initialRemaining
@@ -477,14 +701,21 @@ object SoundManager {
         timerJob = scope.launch {
             var lastNotifiedMinute = (initialRemaining + 59) / 60
             while (true) {
-                val remaining = SleepTimerUtils.computeRemainingSeconds(
-                    endTimeElapsedMs = endTimeElapsedMs,
-                    nowElapsedMs = SystemClock.elapsedRealtime()
-                )
+                val now = SystemClock.elapsedRealtime()
+                val remainingMs = timerEndElapsedMs - now
+                val remaining = SleepTimerUtils.computeRemainingSeconds(timerEndElapsedMs, now)
                 if (remaining <= 0) {
                     break
                 }
                 _remainingTimeSeconds.value = remaining
+
+                val fadeDurationMs = SoundPreferences(appContext).getFadeDurationSeconds() * 1000L
+                val newFade = SleepTimerUtils.computeFadeMultiplier(remainingMs, fadeDurationMs)
+                if (newFade != timerFadeMultiplier) {
+                    timerFadeMultiplier = newFade
+                    applyAllVolumes()
+                }
+
                 val currentMinute = (remaining + 59) / 60
                 if (currentMinute != lastNotifiedMinute) {
                     lastNotifiedMinute = currentMinute
@@ -492,10 +723,11 @@ object SoundManager {
                         ForegroundService.refreshNotification(appContext)
                     }
                 }
-                delay(500L)
+                delay(if (remainingMs <= fadeDurationMs) 150L else 500L)
             }
             _remainingTimeSeconds.value = null
             timerJob = null
+            timerFadeMultiplier = 1f
             stopAllPlayers(appContext, cancelTimer = false)
             showTimerEndNotification(appContext)
         }
@@ -505,7 +737,10 @@ object SoundManager {
         val wasRunning = timerJob != null || _remainingTimeSeconds.value != null
         timerJob?.cancel()
         timerJob = null
+        timerEndElapsedMs = 0L
+        timerFadeMultiplier = 1f
         _remainingTimeSeconds.value = null
+        applyAllVolumes()
         val ctx = appContextRef
         if (notifyService && wasRunning && ctx != null && isAnySoundPlaying()) {
             ForegroundService.refreshNotification(ctx)

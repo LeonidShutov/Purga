@@ -34,6 +34,15 @@ internal object SleepTimerUtils {
     }
 
     /**
+     * Returns a linear fade-out multiplier in 0f..1f for the final [fadeDurationMs] of a sleep timer.
+     */
+    fun computeFadeMultiplier(remainingMs: Long, fadeDurationMs: Long): Float {
+        if (fadeDurationMs <= 0L || remainingMs >= fadeDurationMs) return 1f
+        if (remainingMs <= 0L) return 0f
+        return (remainingMs.toFloat() / fadeDurationMs.toFloat()).coerceIn(0f, 1f)
+    }
+
+    /**
      * Formats seconds as H:MM:SS when >= 1 hour, otherwise MM:SS.
      */
     fun formatRemainingTime(totalSeconds: Int, locale: Locale = Locale.getDefault()): String {

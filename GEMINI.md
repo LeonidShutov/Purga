@@ -6,16 +6,17 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 
 - `app/`: Main application module.
   - `src/main/java/com/leonidshutov/purga/`: Application source code.
-    - `SoundManager.kt`: Singleton that manages the sound catalog, lazy async `MediaPlayer` instances, playback/pause/resume state, safe volume updates, and the sleep timer.
-    - `SleepTimerUtils.kt`: Pure overflow-safe sleep timer validation, duration conversion, remaining-time math, and formatting helpers.
-    - `ButtonData.kt`: Data class for sound button UI state (position, volume, playing state, label).
-    - `ForegroundService.kt`: Handles background sound playback and media notification controls using `SoundManager`.
-    - `MainActivity.kt`: Main Compose UI entry point, lifecycle observer, `BackHandler` for settings, sleep timer/settings dialogs, and `Modifier.verticalScrollbar`.
-    - `MainViewModel.kt`: UI state wrapper delegating playback, volume, and timer actions to `SoundManager` and `SoundPreferences`.
-    - `SoundPreferences.kt`: Manages active sound selection (by stable `fileName` keys) and `play_in_background` persistence.
+    - `SoundManager.kt`: Singleton managing the sound catalog (built-in + custom), lazy `ExoPlayer` instances, favorites, master volume, fade-in/fade-out, audio focus mode, safe volume updates, and sleep timer.
+    - `CustomSoundRepository.kt`: SAF-based importer storing custom MP3/audio files inside app-internal storage (`filesDir/custom_sounds/`) with rename/delete support.
+    - `SleepTimerUtils.kt`: Pure overflow-safe sleep timer validation, duration conversion, remaining-time math, fade-out multiplier, and formatting helpers.
+    - `ButtonData.kt`: Data class for sound button UI state (stable key, position, volume, playing/favorite state, custom flag).
+    - `ForegroundService.kt`: Handles background playback and platform `MediaSession` + `Notification.MediaStyle` controls (Play/Pause, Stop, +15 min timer).
+    - `MainActivity.kt`: Modern Compose UI with sticky Now Playing bar, Active Mix bottom sheet, pinned Favorites, My Sounds category, active badges, `BackHandler`, sleep timer dialog, and full Settings screen.
+    - `MainViewModel.kt`: UI state wrapper delegating playback, favorites, custom sounds, volume, settings, and timer actions.
+    - `SoundPreferences.kt`: Persists active sounds, favorites, per-sound volumes, master volume, fade duration, mix-with-other-apps, auto-resume, keep-screen-on, and background playback.
     - `ThemeManager.kt`: Manages light/dark/system theme preference.
     - `LanguageManager.kt`: Manages persistent in-app locale selection (`system`, `en`, `ru`) and context wrapping.
-    - `NotificationActionReceiver.kt`: Routes notification Play/Pause actions to `ForegroundService`.
+    - `NotificationActionReceiver.kt`: Routes notification Play/Pause/Stop/+15 min actions to `ForegroundService`.
     - `ui/theme/`: Material 3 theme, forest colors, and typography (`Theme.kt`, `Color.kt`, `Type.kt`).
   - `src/main/res/raw/`: Audio files for nature sounds and `keep.xml`.
   - `src/main/res/values*/strings.xml`: Localized strings (default English and Russian).
@@ -64,3 +65,4 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 4. **DONE:** Upgrade to Gradle 9.9.4, AGP 9.5.3 (built-in Kotlin), Kotlin Compose plugin 2.5.0, Compose BOM 2026.12.00, `compileSdk = 37.1`, `targetSdk = 36`, latest AndroidX dependencies, fix Material 3 1.5.0 deprecation warnings, and validate Google Play compliance.
 5. **DONE:** Fix all audited bugs, add `SleepTimerUtilsTest`, clean duplicate/template resources, and update `README.md`.
 6. **DONE:** Fix device-tested bugs (audio focus, multi-sound mixing stutter via ExoPlayer, sleep timer icon, `MediaSession` + `MediaStyle` notification with tap-to-open).
+7. **DONE:** Full-bleed forest green cloud-wind-snowflake icon + matching notification artwork/icons, `+15 min` notification timer action, Favorites + Play Favorites, Custom MP3 import ("My Sounds"), sticky Now Playing bar + Active Mix sheet, active category badges, persistent per-sound volumes, master volume, fade-in/fade-out, mix-with-other-apps toggle, auto-resume, keep-screen-on, and About/Privacy section.
