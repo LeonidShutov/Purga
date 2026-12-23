@@ -52,6 +52,7 @@ import timber.log.Timber
 import kotlin.math.roundToInt
 
 private const val PRIVACY_POLICY_URL = "https://github.com/LeonidShutov/Purga/blob/main/PRIVACY.md"
+private const val SOUND_CREDITS_URL = "https://github.com/LeonidShutov/Purga/blob/main/SOUND_CREDITS.md"
 
 @Composable
 fun SettingsScreen(
@@ -262,17 +263,31 @@ fun SettingsScreen(
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
             modifier = Modifier.padding(vertical = 4.dp)
         )
-        TextButton(
-            onClick = {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, PRIVACY_POLICY_URL.toUri()))
-                }.onFailure { e ->
-                    Timber.w(e, "Could not open privacy policy URL")
-                }
-            },
-            contentPadding = PaddingValues(0.dp)
-        ) {
-            Text(stringResource(R.string.privacy_policy))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            TextButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, PRIVACY_POLICY_URL.toUri()))
+                    }.onFailure { e ->
+                        Timber.w(e, "Could not open privacy policy URL")
+                    }
+                },
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                Text(stringResource(R.string.privacy_policy))
+            }
+            TextButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, SOUND_CREDITS_URL.toUri()))
+                    }.onFailure { e ->
+                        Timber.w(e, "Could not open sound credits URL")
+                    }
+                },
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                Text(stringResource(R.string.sound_credits))
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))

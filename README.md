@@ -1,45 +1,35 @@
-# Purga
+# Purga (Forest Aura)
 
-Purga is a free Android app that allows you to play various nature sounds, such as birds chirping, water flowing, forest ambiance, and more. Purga brings a simple, ad-free, and lightweight experience to Android users. Whether you want to relax, fall asleep, or create a calming environment for your baby, Purga is here to help.
+Purga is a free, open-source, ad-free Android app for mixing nature sounds, ambient soundscapes, and your own audio files offline. Whether you want to relax, focus, fall asleep, or soothe a baby, Purga keeps everything simple, calm, and lightweight.
 
 ---
 
 ## Features
 
-- **Play Multiple Sounds Simultaneously**: Combine different nature sounds to create your perfect ambiance.
-- **Customizable Volume**: Adjust the volume of each sound individually.
-- **Sleep Timer**: Set a timer to automatically stop playback after a specified duration.
-- **Background Playback**: Continue playing sounds even when the app is in the background or the screen is turned off.
-- **No Ads or In-App Purchases**: Purga is completely free, with no hidden costs or subscriptions.
-- **Lightweight and Simple**: Unlike many meditation apps, Purga focuses on simplicity and configurability without unnecessary features.
-- **Themes and Languages**: Choose between light, dark, or system themes, and switch between several supported languages.
-
----
-
-## Why Purga?
-
-- **Free and Ad-Free**: Unlike YouTube, which requires a premium subscription to play in the background or with the screen off, Purga is completely free and works seamlessly in the background.
-- **No Subscriptions**: Many meditation apps require subscriptions for basic features. Purga is free forever, with no hidden costs.
-- **Simple and Configurable**: Purga avoids the bloat of many meditation apps, offering a clean and customizable experience.
-- **Useful for Various Scenarios**:
-    - **Sleep**: Create a calming environment to help you fall asleep.
-    - **Relaxation**: Use nature sounds to unwind after a long day.
-    - **(some) Kids love it**: Play soothing sounds to help your baby sleep or stay calm.
+- **48 Built-In Full-Length Sounds (8 Categories)**:
+  - **Rain**: Summer Rain, Rain on Puddle, Rain on Tent, Rain on Car Roof, Rain on Windshield
+  - **Water**: Beach Waves, Forest Stream, Lake Sounds, Marsh, Mountain Stream, Ocean Waves, Riverside, Sea Cliffs
+  - **Forest**: Bonfire, Forest Edge, Night Forest, Rainforest, Wind in Trees
+  - **Weather**: Blizzard, Blizzard 2, Hail, Rain & Storm, Thunder, Wind Outside, Winter
+  - **Birds**: Barn Owl, Birds, Birds 2, Birds 3, Dawn Chorus, Evening Birds, Parrots, Seagulls, Snow Goose
+  - **Animals**: Cicadas, Frogs, Humpback Whale, Humpback Whale 2, Night Crickets
+  - **Cozy & Ambience**: Coffee Shop, Fireplace, Purring Cat, Train Ride, Wind Chimes
+  - **Noise**: White Noise, Pink Noise, Fan, Soft AC Hum
+- **Layered Mixing, Volume & Stereo Balance**: Combine multiple sounds at once with independent volume, master volume, and left/right stereo panning per sound.
+- **Favorites, Saved Mixes & Presets**: Star favorite sounds for 1-tap playback, save your own custom mixes, try 5 built-in starter presets, or tap **Random Mix** for a quick combo.
+- **Custom MP3 / Audio Import ("My Sounds")**: Import your own audio files into private app storage (zero storage permissions required), rename/delete them, and mix them with built-in sounds.
+- **Sleep Timer with Fade-In / Fade-Out**: Preset or custom durations with memory of your last custom timer, soft fade-out/fade-in options, and quick **`+15 min`** buttons in the app and notification.
+- **Background Playback & Media Controls**: Keeps playing when minimized or with the screen off (cleanly stops when you swipe the app closed), respects audio focus and headphone disconnect, and shows a rich `MediaStyle` notification with Play/Pause/Stop/`+15 min` controls.
+- **Home Screen Widget, Quick Settings Tile & Search**: Toggle playback from the Quick Settings shade or home screen widget, and filter sounds instantly with the search bar.
+- **Backup & Restore**: Export/import favorites, mixes, volumes, stereo balance, and master volume as a local JSON file via the system file picker.
+- **Themes & Languages**: Full-bleed forest green light/dark/system themes and in-app English / Russian language switching.
+- **Free Forever**: No ads, no subscriptions, no analytics, and 100% offline.
 
 ---
 
 ## Inspired by Aura Windows App
 
-Purga, which means Blizzard in Russian, is inspired by the **Aura by Alexander Glazkov**, a classic Windows application that allowed users to play nature sounds on their PCs. This Android version brings the same simplicity and functionality to your mobile device, with modern features and improvements.
-
----
-
-## How to Use
-
-1. **Select Sounds**: Choose from a variety of nature sounds, such as birds, water, forest, and more.
-2. **Adjust Volume**: Use the sliders to adjust the volume of each sound.
-3. **Set a Timer**: Optionally, set a sleep timer to automatically stop playback after a specified duration.
-4. **Play in Background**: The app continues to play sounds even when minimized or with the screen off.
+Purga (meaning *Blizzard* in Russian) is inspired by **Aura by Alexander Glazkov**, a classic Windows app for playing nature sounds.
 
 ---
 
@@ -47,67 +37,37 @@ Purga, which means Blizzard in Russian, is inspired by the **Aura by Alexander G
 
 ### Prerequisites
 
-- Android Studio (latest version recommended)
-- Android SDK (API level 29 / Android 10 or higher)
-- Kotlin (latest version)
+- Android Studio (latest version recommended) with JDK 21
+- Android SDK (API level 29 / Android 10 minimum, `targetSdk 36`, `compileSdk 37.1`)
 
-### Steps to Build and Install
+### Steps
 
-1. **Clone the Repository**:
+1. **Clone the repository:**
    ```bash
    git clone https://github.com/LeonidShutov/Purga.git
    cd Purga
+   ```
+2. **Build debug APK or release bundle:**
+   ```bash
+   ./gradlew assembleDebug
+   ./gradlew bundleRelease
+   ```
+   Release signing reads `signing.storeFile`, `signing.storePassword`, `signing.keyAlias`, and `signing.keyPassword` from `local.properties` (never committed).
 
-2. **Open the Project in Android Studio**:
+---
 
-        Launch Android Studio.
+## Sound Credits & Licensing
 
-        Select Open an Existing Project and navigate to the cloned repository.
-
-3. **Build the Project**:
-
-        Click on Build > Make Project in Android Studio to build the app.
-
-4. **Run the App**:
-
-        Connect an Android device or start an emulator.
-
-        Click on Run > Run 'app' to install and launch the app on your device.
-
-5. **Install via APK (Optional)**:
-
-        After building, the APK file will be located in app/build/outputs/apk/debug/.
-
-        Transfer the APK to your Android device and install it manually.
-
-### Contributing
-
-Purga is an open-source project, and contributions are welcome! 
-Remember that primary app focus is to create simple, distraction free, experience.
-If you'd like to contribute, please follow these steps:
-
-    Fork the repository.
-
-    Create a new branch for your feature or bugfix.
-
-    Make your changes and commit them.
-
-    Submit a pull request with a detailed description of your changes.
-
-### License
-
-Purga is licensed under the GNU General Public License v3.0. See the LICENSE file for more details.
-### Acknowledgments
-
-    Inspired by the Aura by Alexander Glazkov.
-
-    Built with ❤️ using Kotlin and Android Jetpack libraries.
+All bundled audio is stored as 48 kbps VBR Opus (`.ogg`) preserving full original durations. See [SOUND_CREDITS.md](SOUND_CREDITS.md) for CC0 BigSoundBank field-recording credits and procedurally generated White/Pink noise details.
 
 ## Privacy Policy
-For information about how we handle your data, please read our [Privacy Policy](PRIVACY.md).
 
-### Download from Google Play
+Purga collects zero personal data and includes no ads or trackers. Read the full [Privacy Policy](PRIVACY.md).
 
-You can download Purga directly from the Google Play Store (link to be added).
+## License
 
-Enjoy the calming sounds of nature with Purga! 🌿🎶
+Purga is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE) for details.
+
+## Contributing
+
+Contributions are welcome! Please keep the app simple, offline-first, and distraction-free. Fork the repo, create a branch, and open a pull request.
