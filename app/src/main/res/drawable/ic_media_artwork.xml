@@ -1,0 +1,31 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="192dp"
+    android:height="192dp"
+    android:viewportWidth="192"
+    android:viewportHeight="192">
+    <path android:pathData="M0,0h192v192h-192z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="192"
+                android:endY="192"
+                android:type="linear">
+                <item android:color="#FF2E7D32" android:offset="0.0" />
+                <item android:color="#FF0F2E16" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft layered forest silhouettes -->
+    <path
+        android:fillColor="#26FFFFFF"
+        android:pathData="M0,148 Q48,118 96,138 T192,126 L192,192 L0,192 Z" />
+    <path
+        android:fillColor="#1AFFFFFF"
+        android:pathData="M0,164 Q64,140 128,158 T192,148 L192,192 L0,192 Z" />
+    <!-- Center pine tree emblem -->
+    <path
+        android:fillColor="#E8F5E9"
+        android:pathData="M96,34 L62,86 h20 L52,126 h28 L66,144 h22 v16 h16 v-16 h22 l-14,-18 h28 L110,86 h20 Z" />
+</vector>

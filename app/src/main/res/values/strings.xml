@@ -3,6 +3,7 @@
     <string name="pause">Pause</string>
     <string name="play">Play</string>
     <string name="stop_all">Stop all</string>
+    <string name="stop">Stop</string>
     <string name="set_sleep_timer">Set Sleep Timer</string>
     <string name="custom_duration">Custom duration (minutes)</string>
     <string name="set_custom_timer">Set Custom Timer</string>
@@ -10,6 +11,11 @@
     <string name="minutes">minutes</string>
     <string name="sleep_timer_ended">Sleep timer has ended</string>
     <string name="playing_nature_sounds">Playing nature sounds</string>
+    <plurals name="playing_sounds_count">
+        <item quantity="one">Playing %1$d sound</item>
+        <item quantity="other">Playing %1$d sounds</item>
+    </plurals>
+    <string name="notification_timer_suffix">%1$s • Timer %2$d min</string>
     <string name="remaining_time">Remaining: %1$s</string>
     <string name="notification_permission_required">Notification permission is required to show playback controls.</string>
     <string name="settings">Settings</string>
