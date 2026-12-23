@@ -23,8 +23,9 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
     - `LanguageManager.kt`: Manages persistent in-app locale selection (`system`, `en`, `ru`) and context wrapping.
     - `NotificationActionReceiver.kt`: Routes notification Play/Pause/Stop/+15 min actions to `ForegroundService`.
     - `ui/theme/`: Material 3 theme, forest colors, and typography (`Theme.kt`, `Color.kt`, `Type.kt`).
-  - `src/main/res/raw/`: Audio files for nature sounds and `keep.xml`.
+  - `src/main/res/raw/`: 48 full-length nature/ambience/noise audio files (48 kbps VBR Opus `.ogg`, ~107 MB total) and `keep.xml`.
   - `src/main/res/values*/strings.xml`: Localized strings (default English and Russian).
+- `SOUND_CREDITS.md`: Licensing/attribution list for CC0 BigSoundBank field recordings and generated White/Pink noise tracks.
 - `build.gradle.kts`: Project-level build configuration.
 - `app/build.gradle.kts`: App-level build configuration (includes root-relative `local.properties` release signing lookup).
 - `gradle/wrapper/gradle-wrapper.properties`: Gradle wrapper configuration.
@@ -73,3 +74,4 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 6. **DONE:** Fix device-tested bugs (audio focus, multi-sound mixing stutter via ExoPlayer, sleep timer icon, `MediaSession` + `MediaStyle` notification with tap-to-open).
 7. **DONE:** Full-bleed forest green cloud-wind-snowflake icon + matching notification artwork/icons, `+15 min` notification timer action, Favorites + Play Favorites, Custom MP3 import ("My Sounds"), sticky Now Playing bar + Active Mix sheet, active category badges, persistent per-sound volumes, master volume, fade-in/fade-out, mix-with-other-apps toggle, auto-resume, keep-screen-on, and About/Privacy section.
 8. **DONE:** Fix `pauseSound` persistence bug, add Saved Mixes & starter presets, Quick Settings tile (`PurgaTileService`), in-app `+15 min` timer pill & last custom timer memory, per-sound stereo panning (`StereoPanAudioProcessor`), Random/"Surprise Me" mix, home screen widget (`PurgaWidgetProvider`), sound search/filter bar, SAF JSON backup export/import, split `MainActivity.kt` into `ui/` components, remove unused legacy PNGs, and add `StereoPanMathTest`. (Bedtime reminder intentionally omitted.)
+9. **DONE:** Re-encode all 21 existing full-length tracks to 48 kbps VBR Opus `.ogg` (`143.9 MB → 73.3 MB`), expand library to 48 sounds across 8 sections (added Rain, Cozy & Ambience, Noise; 25 CC0 BigSoundBank recordings + generated stereo White/Pink noise, no Brown noise, Barn Owl under Birds, Lake Sounds grouped under Water), add *Rainy Tent* & *Fireside Evening* presets, EN/RU labels, `keep.xml` rules, and `SOUND_CREDITS.md`.

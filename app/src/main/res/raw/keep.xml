@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/animals_*,@raw/birds*,@raw/forest_*,@raw/water_*,@raw/weather_*,@raw/sound_*" />
+    tools:keep="@raw/animals_*,@raw/ambience_*,@raw/birds*,@raw/forest_*,@raw/noise_*,@raw/rain_*,@raw/water_*,@raw/weather_*,@raw/sound_*" />

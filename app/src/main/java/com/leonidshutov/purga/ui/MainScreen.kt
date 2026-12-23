@@ -664,11 +664,14 @@ private fun SoundGroups(
 
         val builtInSounds = allSounds.filterNot { it.isCustom }
         val groups = listOf(
+            "rain" to (stringResource(R.string.group_rain) to builtInSounds.filter { it.fileName.startsWith("rain_") }.sortedBy { it.label }),
+            "water" to (stringResource(R.string.group_water) to builtInSounds.filter { it.fileName.startsWith("water_") || it.fileName == "weather_lakesounds" }.sortedBy { it.label }),
+            "forest" to (stringResource(R.string.group_forest) to builtInSounds.filter { it.fileName.startsWith("forest_") }.sortedBy { it.label }),
+            "weather" to (stringResource(R.string.group_weather) to builtInSounds.filter { it.fileName.startsWith("weather_") && it.fileName != "weather_lakesounds" }.sortedBy { it.label }),
             "birds" to (stringResource(R.string.group_birds) to builtInSounds.filter { it.fileName.startsWith("bird") }.sortedBy { it.label }),
-            "water" to (stringResource(R.string.group_water) to builtInSounds.filter { it.fileName.startsWith("water") }.sortedBy { it.label }),
-            "forest" to (stringResource(R.string.group_forest) to builtInSounds.filter { it.fileName.startsWith("forest") }.sortedBy { it.label }),
-            "weather" to (stringResource(R.string.group_weather) to builtInSounds.filter { it.fileName.startsWith("weather") }.sortedBy { it.label }),
-            "animals" to (stringResource(R.string.group_animals) to builtInSounds.filter { it.fileName.startsWith("animal") }.sortedBy { it.label })
+            "animals" to (stringResource(R.string.group_animals) to builtInSounds.filter { it.fileName.startsWith("animal") }.sortedBy { it.label }),
+            "ambience" to (stringResource(R.string.group_ambience) to builtInSounds.filter { it.fileName.startsWith("ambience_") }.sortedBy { it.label }),
+            "noise" to (stringResource(R.string.group_noise) to builtInSounds.filter { it.fileName.startsWith("noise_") }.sortedBy { it.label })
         )
 
         if (favoriteSounds.isNotEmpty()) {
