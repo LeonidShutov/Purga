@@ -9,8 +9,10 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
 import android.os.SystemClock
+import androidx.annotation.OptIn as AndroidXOptIn
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
@@ -21,7 +23,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,7 +35,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.File
+import java.util.UUID
+import kotlin.random.Random
 
+@AndroidXOptIn(UnstableApi::class)
 object SoundManager {
     private const val TIMER_NOTIFICATION_ID = 2
     private const val TIMER_CHANNEL_ID = "timer_channel"
@@ -87,7 +95,11 @@ object SoundManager {
     private val _mediaPlayersMap = mutableStateMapOf<String, ButtonData>()
     val mediaPlayersMap: Map<String, ButtonData> get() = _mediaPlayersMap
 
+    private val _savedMixes = mutableStateListOf<SavedMix>()
+    val savedMixes: List<SavedMix> get() = _savedMixes
+
     private val activePlayers = mutableMapOf<String, ExoPlayer>()
+    private val panProcessors = mutableMapOf<String, StereoPanAudioProcessor>()
     private val fadeInJobs = mutableMapOf<String, Job>()
 
     private val _remainingTimeSeconds = mutableStateOf<Int?>(null)
@@ -127,6 +139,7 @@ object SoundManager {
                     }
                     if (isAnySoundPlaying()) {
                         ForegroundService.sync(ctx)
+                        notifyExternalSurfaces(ctx)
                     }
                 }
             }
@@ -162,6 +175,7 @@ object SoundManager {
         Timber.d("Initializing SoundManager catalog (lazy ExoPlayer creation)")
         val prefs = SoundPreferences(appContext)
         val savedVolumes = prefs.getSoundVolumes()
+        val savedPans = prefs.getSoundPans()
         val favorites = prefs.getFavorites()
         _masterVolume.floatValue = prefs.getMasterVolume()
 
@@ -174,6 +188,7 @@ object SoundManager {
                 fileName = entry.fileName,
                 label = label,
                 volume = savedVolumes[key] ?: 1.0f,
+                pan = savedPans[key] ?: 0.0f,
                 isFavorite = mutableStateOf(key in favorites),
                 isCustom = false
             )
@@ -186,13 +201,207 @@ object SoundManager {
                 fileName = entry.id,
                 label = entry.displayName,
                 volume = savedVolumes[entry.id] ?: 1.0f,
+                pan = savedPans[entry.id] ?: 0.0f,
                 isFavorite = mutableStateOf(entry.id in favorites),
                 isCustom = true,
                 customFilePath = customRepo.getFile(entry).absolutePath
             )
         }
 
+        _savedMixes.clear()
+        _savedMixes.addAll(prefs.getSavedMixes())
+
         isInitialized = true
+    }
+
+    fun getAllMixes(context: Context): List<SavedMix> {
+        val builtIn = listOf(
+            SavedMix(
+                id = "preset_forest_stream",
+                name = context.getString(R.string.preset_forest_stream),
+                sounds = listOf(
+                    MixSoundState("water_mountainstream", volume = 0.72f, pan = -0.35f),
+                    MixSoundState("birds", volume = 0.50f, pan = 0.35f),
+                    MixSoundState("forest_night", volume = 0.35f, pan = 0.0f)
+                ),
+                isBuiltIn = true
+            ),
+            SavedMix(
+                id = "preset_cozy_bonfire",
+                name = context.getString(R.string.preset_cozy_bonfire),
+                sounds = listOf(
+                    MixSoundState("forest_bonfire", volume = 0.80f, pan = 0.0f),
+                    MixSoundState("weather_winter", volume = 0.38f, pan = -0.30f),
+                    MixSoundState("forest_night", volume = 0.45f, pan = 0.30f)
+                ),
+                isBuiltIn = true
+            ),
+            SavedMix(
+                id = "preset_ocean_night",
+                name = context.getString(R.string.preset_ocean_night),
+                sounds = listOf(
+                    MixSoundState("water_seacliffs", volume = 0.75f, pan = 0.0f),
+                    MixSoundState("birds_seagulls", volume = 0.32f, pan = 0.45f),
+                    MixSoundState("animals_humpbackwhale", volume = 0.45f, pan = -0.40f)
+                ),
+                isBuiltIn = true
+            )
+        )
+        return _savedMixes.toList() + builtIn
+    }
+
+    fun saveCurrentAsMix(name: String, context: Context): SavedMix? {
+        val trimmed = name.trim().take(48)
+        if (trimmed.isBlank()) return null
+        val active = getActiveSounds()
+        if (active.isEmpty()) return null
+        val mix = SavedMix(
+            id = "mix_${UUID.randomUUID().toString().replace("-", "").take(10)}",
+            name = trimmed,
+            sounds = active.map { MixSoundState(it.key, it.volume, it.pan) },
+            isBuiltIn = false
+        )
+        _savedMixes.add(0, mix)
+        SoundPreferences(context.applicationContext).saveMixes(_savedMixes)
+        return mix
+    }
+
+    fun renameMix(id: String, newName: String, context: Context): Boolean {
+        val trimmed = newName.trim().take(48)
+        if (trimmed.isBlank()) return false
+        val index = _savedMixes.indexOfFirst { it.id == id }
+        if (index < 0) return false
+        _savedMixes[index] = _savedMixes[index].copy(name = trimmed)
+        SoundPreferences(context.applicationContext).saveMixes(_savedMixes)
+        return true
+    }
+
+    fun deleteMix(id: String, context: Context): Boolean {
+        val removed = _savedMixes.removeAll { it.id == id }
+        if (removed) {
+            SoundPreferences(context.applicationContext).saveMixes(_savedMixes)
+        }
+        return removed
+    }
+
+    fun applyMix(mix: SavedMix, context: Context): Boolean {
+        val appContext = context.applicationContext
+        val targets = mix.sounds.mapNotNull { state ->
+            getButtonDataByKey(state.key)?.let { it to state }
+        }
+        if (targets.isEmpty()) return false
+        if (!requestAudioFocus(appContext)) return false
+        transientlyPausedKeys = emptySet()
+
+        val targetKeys = targets.map { it.first.key }.toSet()
+        _mediaPlayersMap.values
+            .filter { it.isPlaying.value && it.key !in targetKeys }
+            .forEach { old ->
+                releasePlayer(old.key)
+                old.isPlaying.value = false
+                old.lastPosition = 0
+            }
+
+        targets.forEach { (buttonData, state) ->
+            buttonData.volume = state.volume.coerceIn(0f, 1f)
+            buttonData.pan = state.pan.coerceIn(-1f, 1f)
+            panProcessors[buttonData.key]?.setPan(buttonData.pan)
+            if (!buttonData.isPlaying.value) {
+                prepareAndStartMediaPlayer(buttonData, appContext, syncService = false)
+            } else {
+                activePlayers[buttonData.key]?.volume = effectiveVolume(buttonData.volume)
+            }
+        }
+        persistSoundVolumes()
+        persistSoundPans()
+        val started = isAnySoundPlaying()
+        if (started) {
+            SoundPreferences(appContext).savePlayingSounds(getCurrentlyPlayingKeys())
+            ForegroundService.sync(appContext)
+            notifyExternalSurfaces(appContext)
+        } else {
+            abandonAudioFocus(appContext)
+        }
+        return started
+    }
+
+    fun playRandomMix(context: Context): List<ButtonData> {
+        val appContext = context.applicationContext
+        val builtIn = _mediaPlayersMap.values.filterNot { it.isCustom }
+        val categories = listOf(
+            builtIn.filter { it.fileName.startsWith("bird") },
+            builtIn.filter { it.fileName.startsWith("water") },
+            builtIn.filter { it.fileName.startsWith("forest") },
+            builtIn.filter { it.fileName.startsWith("weather") },
+            builtIn.filter { it.fileName.startsWith("animal") }
+        ).filter { it.isNotEmpty() }.shuffled()
+
+        val count = if (Random.nextBoolean()) 3 else 2
+        val chosen = categories.take(count).map { it.random() }
+        if (chosen.isEmpty() || !requestAudioFocus(appContext)) return emptyList()
+
+        val pans = when (chosen.size) {
+            2 -> listOf(-0.35f, 0.35f)
+            3 -> listOf(-0.45f, 0.0f, 0.45f)
+            else -> List(chosen.size) { 0f }
+        }
+        val stateMix = SavedMix(
+            id = "random",
+            name = "Random",
+            sounds = chosen.mapIndexed { idx, data ->
+                MixSoundState(
+                    key = data.key,
+                    volume = (0.45f + Random.nextFloat() * 0.35f),
+                    pan = pans[idx]
+                )
+            },
+            isBuiltIn = true
+        )
+        return if (applyMix(stateMix, appContext)) chosen else emptyList()
+    }
+
+    fun exportBackupJson(context: Context): String {
+        val prefs = SoundPreferences(context.applicationContext)
+        val backup = PurgaBackup(
+            favorites = prefs.getFavorites(),
+            volumes = prefs.getSoundVolumes(),
+            pans = prefs.getSoundPans(),
+            masterVolume = prefs.getMasterVolume(),
+            savedMixes = _savedMixes.toList()
+        )
+        return SavedMixCodec.encodeBackup(backup)
+    }
+
+    fun importBackupJson(json: String, context: Context): Result<Int> = runCatching {
+        val backup = SavedMixCodec.decodeBackup(json) ?: error("Invalid backup file")
+        val appContext = context.applicationContext
+        val prefs = SoundPreferences(appContext)
+
+        prefs.saveFavorites(backup.favorites)
+        prefs.saveSoundVolumes(backup.volumes)
+        prefs.saveSoundPans(backup.pans)
+        prefs.setMasterVolume(backup.masterVolume)
+        _masterVolume.floatValue = backup.masterVolume
+
+        _mediaPlayersMap.values.forEach { data ->
+            data.isFavorite.value = data.key in backup.favorites
+            data.volume = backup.volumes[data.key] ?: data.volume
+            data.pan = backup.pans[data.key] ?: data.pan
+            panProcessors[data.key]?.setPan(data.pan)
+        }
+        applyAllVolumes()
+
+        val existingIds = _savedMixes.map { it.id }.toMutableSet()
+        var importedCount = 0
+        backup.savedMixes.forEach { mix ->
+            if (mix.id !in existingIds) {
+                _savedMixes.add(mix)
+                existingIds.add(mix.id)
+                importedCount++
+            }
+        }
+        prefs.saveMixes(_savedMixes)
+        importedCount
     }
 
     fun refreshLabels(context: Context) {
@@ -207,6 +416,7 @@ object SoundManager {
         }
         if (changed && isAnySoundPlaying()) {
             ForegroundService.sync(context)
+            notifyExternalSurfaces(context)
         }
     }
 
@@ -255,8 +465,7 @@ object SoundManager {
 
     fun toggleFavorite(buttonData: ButtonData, context: Context) {
         val appContext = context.applicationContext
-        val newValue = !buttonData.isFavorite.value
-        buttonData.isFavorite.value = newValue
+        buttonData.isFavorite.value = !buttonData.isFavorite.value
         val favorites = _mediaPlayersMap.values
             .filter { it.isFavorite.value }
             .map { it.key }
@@ -272,7 +481,6 @@ object SoundManager {
         transientlyPausedKeys = emptySet()
 
         val favoriteKeys = favorites.map { it.key }.toSet()
-        // Pause non-favorite currently playing sounds so Play Favorites switches cleanly
         _mediaPlayersMap.values
             .filter { it.isPlaying.value && it.key !in favoriteKeys }
             .forEach { nonFav ->
@@ -288,6 +496,7 @@ object SoundManager {
         val started = isAnySoundPlaying()
         if (started) {
             ForegroundService.sync(appContext)
+            notifyExternalSurfaces(appContext)
         } else {
             abandonAudioFocus(appContext)
         }
@@ -303,6 +512,7 @@ object SoundManager {
                 fileName = entry.id,
                 label = entry.displayName,
                 volume = 1.0f,
+                pan = 0.0f,
                 isFavorite = mutableStateOf(false),
                 isCustom = true,
                 customFilePath = repo.getFile(entry).absolutePath
@@ -323,6 +533,7 @@ object SoundManager {
             _mediaPlayersMap[key] = existing.copy(label = trimmed)
             if (existing.isPlaying.value) {
                 ForegroundService.refreshNotification(appContext)
+                notifyExternalSurfaces(appContext)
             }
         }
         return updated
@@ -339,14 +550,15 @@ object SoundManager {
         val prefs = SoundPreferences(appContext)
         prefs.savePlayingSounds(prefs.getPlayingSounds() - key)
         prefs.saveFavorites(prefs.getFavorites() - key)
-        val volumes = prefs.getSoundVolumes() - key
-        prefs.saveSoundVolumes(volumes)
+        prefs.saveSoundVolumes(prefs.getSoundVolumes() - key)
+        prefs.saveSoundPans(prefs.getSoundPans() - key)
 
         if (existing.isPlaying.value) {
             if (!isAnySoundPlaying()) {
                 abandonAudioFocus(appContext)
             }
             ForegroundService.sync(appContext)
+            notifyExternalSurfaces(appContext)
         }
         return deleted
     }
@@ -382,23 +594,43 @@ object SoundManager {
         }
     }
 
+    fun setPan(buttonData: ButtonData, pan: Float, persist: Boolean = false) {
+        val clamped = pan.coerceIn(-1f, 1f)
+        buttonData.pan = clamped
+        panProcessors[buttonData.key]?.setPan(clamped)
+        if (persist) {
+            persistSoundPans()
+        }
+    }
+
     fun persistSoundVolumes() {
         val ctx = appContextRef ?: return
         val volumes = _mediaPlayersMap.values
-            .filter { it.volume < 0.999f || it.volume != 1.0f }
+            .filter { it.volume != 1.0f }
             .associate { it.key to it.volume }
         SoundPreferences(ctx).saveSoundVolumes(volumes)
+    }
+
+    fun persistSoundPans() {
+        val ctx = appContextRef ?: return
+        val pans = _mediaPlayersMap.values
+            .filter { it.pan != 0.0f }
+            .associate { it.key to it.pan }
+        SoundPreferences(ctx).saveSoundPans(pans)
     }
 
     fun resetAllVolumes(context: Context) {
         val appContext = context.applicationContext
         _mediaPlayersMap.values.forEach { buttonData ->
             buttonData.volume = 1.0f
+            buttonData.pan = 0.0f
+            panProcessors[buttonData.key]?.setPan(0f)
         }
         _masterVolume.floatValue = 1.0f
         applyAllVolumes()
         val prefs = SoundPreferences(appContext)
         prefs.resetSoundVolumes()
+        prefs.resetSoundPans()
         prefs.setMasterVolume(1.0f)
     }
 
@@ -443,6 +675,7 @@ object SoundManager {
 
     private fun releasePlayer(key: String) {
         fadeInJobs.remove(key)?.cancel()
+        panProcessors.remove(key)
         val player = activePlayers.remove(key) ?: return
         runCatching {
             player.release()
@@ -460,19 +693,19 @@ object SoundManager {
         releasePlayer(key)
         buttonData.isPlaying.value = false
         val activeKeys = getCurrentlyPlayingKeys()
-        SoundPreferences(appContext).savePlayingSounds(activeKeys)
-        if (activeKeys.isEmpty()) {
+        // Preserve the last played sound when pausing the final active track individually
+        // so reopening the app and tapping Play restores it.
+        if (activeKeys.isNotEmpty()) {
+            SoundPreferences(appContext).savePlayingSounds(activeKeys)
+        } else {
             transientlyPausedKeys = emptySet()
             timerFadeMultiplier = 1f
             abandonAudioFocus(appContext)
         }
         ForegroundService.sync(appContext)
+        notifyExternalSurfaces(appContext)
     }
 
-    /**
-     * Pauses all currently playing sounds while keeping their last positions and saved selection
-     * so Play can resume smoothly.
-     */
     fun pauseAllPlayers(
         context: Context,
         keepPausedNotification: Boolean = true,
@@ -503,6 +736,7 @@ object SoundManager {
         } else {
             ForegroundService.stop(appContext)
         }
+        notifyExternalSurfaces(appContext)
     }
 
     fun stopAllPlayers(
@@ -534,16 +768,13 @@ object SoundManager {
         if (stopService) {
             ForegroundService.stop(appContext)
         }
+        notifyExternalSurfaces(appContext)
     }
 
-    /**
-     * Resumes previously selected sounds. Returns true if at least one sound was started.
-     */
     fun resumePlayers(context: Context, syncService: Boolean = true): Boolean {
         val appContext = context.applicationContext
         appContextRef = appContext
-        val soundPreferences = SoundPreferences(appContext)
-        val playingSoundKeys = soundPreferences.getPlayingSounds()
+        val playingSoundKeys = SoundPreferences(appContext).getPlayingSounds()
         if (playingSoundKeys.isEmpty()) {
             return false
         }
@@ -562,10 +793,10 @@ object SoundManager {
         } else if (syncService) {
             ForegroundService.sync(appContext)
         }
+        notifyExternalSurfaces(appContext)
         return started
     }
 
-    @androidx.annotation.OptIn(UnstableApi::class)
     fun prepareAndStartMediaPlayer(
         buttonData: ButtonData,
         context: Context,
@@ -594,8 +825,19 @@ object SoundManager {
             }
 
             val shouldFadeIn = SoundPreferences(appContext).getFadeDurationSeconds() > 0
+            val panProcessor = StereoPanAudioProcessor().apply { setPan(buttonData.pan) }
 
-            val player = ExoPlayer.Builder(appContext)
+            val renderersFactory = object : DefaultRenderersFactory(appContext) {
+                override fun buildAudioSink(
+                    context: Context,
+                    enableFloatOutput: Boolean,
+                    enableAudioTrackPlaybackParams: Boolean
+                ): AudioSink = DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(panProcessor))
+                    .build()
+            }
+
+            val player = ExoPlayer.Builder(appContext, renderersFactory)
                 .build()
                 .apply {
                     setAudioAttributes(exoAudioAttributes, /* handleAudioFocus = */ false)
@@ -616,11 +858,13 @@ object SoundManager {
                             releasePlayer(key)
                             buttonData.isPlaying.value = false
                             val activeKeys = getCurrentlyPlayingKeys()
-                            SoundPreferences(appContext).savePlayingSounds(activeKeys)
-                            if (activeKeys.isEmpty()) {
+                            if (activeKeys.isNotEmpty()) {
+                                SoundPreferences(appContext).savePlayingSounds(activeKeys)
+                            } else {
                                 abandonAudioFocus(appContext)
                             }
                             ForegroundService.sync(appContext)
+                            notifyExternalSurfaces(appContext)
                         }
                     })
                     setMediaItem(MediaItem.fromUri(mediaUri))
@@ -631,6 +875,7 @@ object SoundManager {
                     prepare()
                 }
 
+            panProcessors[key] = panProcessor
             activePlayers[key] = player
             buttonData.isPlaying.value = true
             SoundPreferences(appContext).savePlayingSounds(getCurrentlyPlayingKeys())
@@ -652,18 +897,21 @@ object SoundManager {
             if (syncService) {
                 ForegroundService.sync(appContext)
             }
+            notifyExternalSurfaces(appContext)
         } catch (e: Exception) {
             Timber.e(e, "Error starting ExoPlayer for: ${buttonData.fileName}")
             releasePlayer(key)
             buttonData.isPlaying.value = false
             val activeKeys = getCurrentlyPlayingKeys()
-            SoundPreferences(appContext).savePlayingSounds(activeKeys)
-            if (activeKeys.isEmpty()) {
+            if (activeKeys.isNotEmpty()) {
+                SoundPreferences(appContext).savePlayingSounds(activeKeys)
+            } else {
                 abandonAudioFocus(appContext)
             }
             if (syncService) {
                 ForegroundService.sync(appContext)
             }
+            notifyExternalSurfaces(appContext)
         }
     }
 
@@ -745,6 +993,11 @@ object SoundManager {
         if (notifyService && wasRunning && ctx != null && isAnySoundPlaying()) {
             ForegroundService.refreshNotification(ctx)
         }
+    }
+
+    private fun notifyExternalSurfaces(context: Context) {
+        PurgaTileService.requestUpdate(context)
+        PurgaWidgetProvider.updateAll(context)
     }
 
     private fun showTimerEndNotification(context: Context) {

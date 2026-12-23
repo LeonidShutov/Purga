@@ -6,14 +6,19 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 
 - `app/`: Main application module.
   - `src/main/java/com/leonidshutov/purga/`: Application source code.
-    - `SoundManager.kt`: Singleton managing the sound catalog (built-in + custom), lazy `ExoPlayer` instances, favorites, master volume, fade-in/fade-out, audio focus mode, safe volume updates, and sleep timer.
+    - `SoundManager.kt`: Singleton managing the sound catalog (built-in + custom), lazy `ExoPlayer` instances with per-sound stereo panning, saved mixes & presets, random mix generator, favorites, master volume, fade-in/fade-out, audio focus mode, safe volume updates, JSON backup/restore, and sleep timer.
+    - `StereoPanAudioProcessor.kt`: Lightweight Media3 16-bit PCM stereo panning processor and `StereoPanMath` clamped unity-gain stereo balance helper.
+    - `SavedMixModels.kt`: Data models and JSON codec (`SavedMixCodec`) for saved mixes and full backup export/import.
     - `CustomSoundRepository.kt`: SAF-based importer storing custom MP3/audio files inside app-internal storage (`filesDir/custom_sounds/`) with rename/delete support.
     - `SleepTimerUtils.kt`: Pure overflow-safe sleep timer validation, duration conversion, remaining-time math, fade-out multiplier, and formatting helpers.
-    - `ButtonData.kt`: Data class for sound button UI state (stable key, position, volume, playing/favorite state, custom flag).
+    - `ButtonData.kt`: Data class for sound button UI state (stable key, position, volume, stereo pan, playing/favorite state, custom flag).
     - `ForegroundService.kt`: Handles background playback and platform `MediaSession` + `Notification.MediaStyle` controls (Play/Pause, Stop, +15 min timer).
-    - `MainActivity.kt`: Modern Compose UI with sticky Now Playing bar, Active Mix bottom sheet, pinned Favorites, My Sounds category, active badges, `BackHandler`, sleep timer dialog, and full Settings screen.
-    - `MainViewModel.kt`: UI state wrapper delegating playback, favorites, custom sounds, volume, settings, and timer actions.
-    - `SoundPreferences.kt`: Persists active sounds, favorites, per-sound volumes, master volume, fade duration, mix-with-other-apps, auto-resume, keep-screen-on, and background playback.
+    - `PurgaTileService.kt`: Quick Settings tile (`TileService`) to toggle Purga playback from the notification shade.
+    - `PurgaWidgetProvider.kt`: Lightweight `RemoteViews` home screen widget with Play/Pause, Play Favorites, and tap-to-open controls.
+    - `MainActivity.kt`: Slim edge-to-edge activity entry point hosting `ui/MainScreen.kt` and theme/locale setup.
+    - `ui/`: Modular Compose UI screens and components (`MainScreen.kt`, `SoundComponents.kt`, `SettingsScreen.kt`, `Dialogs.kt`, `ActiveMixSheet.kt`).
+    - `MainViewModel.kt`: UI state wrapper delegating playback, stereo pan, saved mixes, random mix, favorites, custom sounds, backup/restore, volume, settings, and timer actions.
+    - `SoundPreferences.kt`: Persists active sounds, favorites, per-sound volumes/pans, saved mixes, master volume, fade duration, last custom timer, mix-with-other-apps, auto-resume, keep-screen-on, and background playback.
     - `ThemeManager.kt`: Manages light/dark/system theme preference.
     - `LanguageManager.kt`: Manages persistent in-app locale selection (`system`, `en`, `ru`) and context wrapping.
     - `NotificationActionReceiver.kt`: Routes notification Play/Pause/Stop/+15 min actions to `ForegroundService`.
@@ -56,6 +61,7 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 - **Material 3 1.5.0 Deprecations & Play Compliance:** Migrated `ListItem` to trailing `content` lambda and `Slider` to `SliderState`; bumped `targetSdk` to `36` (Android 16), added explicit `android:exported="false"` on internal receiver/service, and disabled Play App Bundle language splitting (`bundle.language.enableSplit = false`) so in-app EN/RU switching works in Play installs.
 - **Bug Audit Fixes:** Persisted active sounds by stable `fileName` keys instead of `R.raw` IDs; switched `SoundManager` to lazy `ExoPlayer` lifecycle with safe `setVolume`; hardened `ForegroundService` (`START_NOT_STICKY`, detach on pause, guarded `startForeground`); fixed sleep timer `Int` overflow, Doze drift (`elapsedRealtime`), `H:MM:SS` formatting, and cancellation on manual stop; gave dark/light themes distinct forest palettes and safe `Activity` unwrapping; added `BackHandler` for settings, `rememberSaveable` for group expansion, empty-Play toast, localized RU/channel/accessibility strings, and monochrome `ic_notification`.
 - **On-Device Media Playback & Notification Fixes:** Migrated multi-sound playback to Media3 `ExoPlayer` `1.11.2` (with audio offload disabled so adding a second sound mixes cleanly without interrupting the first, `WAKE_MODE_LOCAL`, and gapless looping); added central `AudioManager.AudioFocusRequest` (pauses other music players, handles transient loss & ducking) and `ACTION_AUDIO_BECOMING_NOISY` pause on headphone disconnect; upgraded `ForegroundService` to platform `MediaSession` + `Notification.MediaStyle` showing live sound names, pluralized count/timer subtitle, forest artwork, Play/Pause/Stop controls, lock-screen media controls, and reliable tap-to-open (`singleTop` + `setSessionActivity`); replaced the sleep timer calendar icon with `ic_sleep_timer.xml`.
+- **Pause-Last-Sound Persistence Fix:** Guarded `savePlayingSounds(activeKeys)` in `pauseSound()` and player error/catch handlers so pausing the final active sound individually preserves it for close/reopen/Play.
 
 ## Development Tasks
 
@@ -66,3 +72,4 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 5. **DONE:** Fix all audited bugs, add `SleepTimerUtilsTest`, clean duplicate/template resources, and update `README.md`.
 6. **DONE:** Fix device-tested bugs (audio focus, multi-sound mixing stutter via ExoPlayer, sleep timer icon, `MediaSession` + `MediaStyle` notification with tap-to-open).
 7. **DONE:** Full-bleed forest green cloud-wind-snowflake icon + matching notification artwork/icons, `+15 min` notification timer action, Favorites + Play Favorites, Custom MP3 import ("My Sounds"), sticky Now Playing bar + Active Mix sheet, active category badges, persistent per-sound volumes, master volume, fade-in/fade-out, mix-with-other-apps toggle, auto-resume, keep-screen-on, and About/Privacy section.
+8. **DONE:** Fix `pauseSound` persistence bug, add Saved Mixes & starter presets, Quick Settings tile (`PurgaTileService`), in-app `+15 min` timer pill & last custom timer memory, per-sound stereo panning (`StereoPanAudioProcessor`), Random/"Surprise Me" mix, home screen widget (`PurgaWidgetProvider`), sound search/filter bar, SAF JSON backup export/import, split `MainActivity.kt` into `ui/` components, remove unused legacy PNGs, and add `StereoPanMathTest`. (Bedtime reminder intentionally omitted.)

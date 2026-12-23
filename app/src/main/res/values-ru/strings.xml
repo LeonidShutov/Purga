@@ -8,6 +8,7 @@
     <string name="set_sleep_timer">Установить таймер сна</string>
     <string name="custom_duration">Свой таймер (в минутах)</string>
     <string name="set_custom_timer">Установить свой таймер</string>
+    <string name="last_used_timer">Последний: %1$d мин</string>
     <string name="cancel">Отмена</string>
     <string name="save">Сохранить</string>
     <string name="delete">Удалить</string>
@@ -26,9 +27,16 @@
         <item quantity="many">%1$d активных</item>
         <item quantity="other">%1$d активных</item>
     </plurals>
+    <plurals name="mix_sounds_count">
+        <item quantity="one">%1$d звук</item>
+        <item quantity="few">%1$d звука</item>
+        <item quantity="many">%1$d звуков</item>
+        <item quantity="other">%1$d звуков</item>
+    </plurals>
     <string name="notification_timer_suffix">%1$s • Таймер %2$d мин</string>
     <string name="notification_add_timer_15">+15 мин</string>
     <string name="remaining_time">%1$s</string>
+    <string name="timer_added_15">К таймеру добавлено 15 минут</string>
     <string name="notification_permission_required">Для отображения элементов управления воспроизведением требуется разрешение на уведомления.</string>
     <string name="settings">Настройки</string>
     <string name="close">Закрыть</string>
@@ -41,14 +49,36 @@
     <string name="notification_channel_playback">Управление воспроизведением</string>
     <string name="notification_channel_timer">Таймер сна</string>
 
-    <!-- Now playing & favorites -->
-    <string name="now_playing">Сейчас играет</string>
+    <!-- Active mix, search, favorites, random -->
     <string name="active_mix">Активный микс</string>
+    <string name="save_mix">Сохранить микс</string>
+    <string name="mix_name">Название микса</string>
+    <string name="mix_saved">Сохранен микс: %1$s</string>
+    <string name="mix_deleted">Микс удален</string>
+    <string name="rename_mix">Переименовать микс</string>
+    <string name="delete_mix_title">Удалить микс?</string>
+    <string name="delete_mix_message">Удалить «%1$s» из сохраненных миксов?</string>
+    <string name="group_mixes">Миксы и пресеты</string>
+    <string name="preset_forest_stream">Лесной ручей</string>
+    <string name="preset_cozy_bonfire">Уютный костер</string>
+    <string name="preset_ocean_night">Ночной океан</string>
+    <string name="built_in_preset">Пресет</string>
     <string name="favorites">Избранное</string>
     <string name="play_favorites">Включить избранное</string>
     <string name="add_to_favorites">Добавить в избранное</string>
     <string name="remove_from_favorites">Убрать из избранного</string>
     <string name="no_favorites_yet">Отметьте любимые звуки звездочкой для быстрого доступа</string>
+    <string name="random_mix">Случайный микс</string>
+    <string name="random_mix_started">Играет: %1$s</string>
+    <string name="search_sounds">Поиск звуков</string>
+    <string name="clear_search">Очистить поиск</string>
+    <string name="no_search_results">Нет звуков по запросу «%1$s»</string>
+
+    <!-- Stereo pan -->
+    <string name="stereo_pan">Баланс</string>
+    <string name="pan_left">Л</string>
+    <string name="pan_center">Ц</string>
+    <string name="pan_right">П</string>
 
     <!-- Custom sounds -->
     <string name="group_custom">Мои звуки</string>
@@ -65,6 +95,7 @@
     <string name="section_appearance">Внешний вид и язык</string>
     <string name="section_audio">Аудио</string>
     <string name="section_display">Экран</string>
+    <string name="section_backup">Резервная копия</string>
     <string name="section_about">О приложении</string>
     <string name="master_volume">Общая громкость</string>
     <string name="volume_percent">%1$d%%</string>
@@ -77,10 +108,19 @@
     <string name="auto_resume_desc">Восстанавливать последний микс при запуске</string>
     <string name="keep_screen_on">Не выключать экран</string>
     <string name="keep_screen_on_desc">Экран остается включенным, пока приложение открыто</string>
-    <string name="reset_volumes">Сбросить всю громкость</string>
-    <string name="volumes_reset">Громкость сброшена до 100%%</string>
+    <string name="reset_volumes">Сбросить громкость и баланс</string>
+    <string name="volumes_reset">Громкость и баланс сброшены</string>
+    <string name="export_backup">Экспорт копии</string>
+    <string name="import_backup">Импорт копии</string>
+    <string name="backup_exported">Резервная копия сохранена</string>
+    <string name="backup_imported">Восстановлено (новых миксов: %1$d)</string>
+    <string name="backup_error">Не удалось прочитать или сохранить файл</string>
     <string name="app_version">Версия %1$s (%2$d)</string>
     <string name="privacy_policy">Политика конфиденциальности</string>
+
+    <!-- Widget -->
+    <string name="widget_description">Быстрое управление Пурга с главного экрана</string>
+    <string name="widget_tap_to_play">Нажмите Запуск для отдыха</string>
 
     <!-- Language settings -->
     <string name="language">Язык</string>

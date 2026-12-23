@@ -10,6 +10,7 @@ import timber.log.Timber
 
 class MainViewModel : ViewModel() {
     val mediaPlayersMap get() = SoundManager.mediaPlayersMap
+    val savedMixes get() = SoundManager.savedMixes
     val remainingTimeSeconds: State<Int?> get() = SoundManager.remainingTimeSeconds
     val masterVolume: State<Float> get() = SoundManager.masterVolume
 
@@ -31,6 +32,9 @@ class MainViewModel : ViewModel() {
     private val _keepScreenOn = mutableStateOf(false)
     val keepScreenOn: State<Boolean> get() = _keepScreenOn
 
+    private val _lastCustomTimerMinutes = mutableStateOf<Int?>(null)
+    val lastCustomTimerMinutes: State<Int?> get() = _lastCustomTimerMinutes
+
     fun initialize(context: Context) {
         Timber.d("Initializing MainViewModel")
         val appContext = context.applicationContext
@@ -41,6 +45,7 @@ class MainViewModel : ViewModel() {
         _mixWithOtherApps.value = prefs.getMixWithOtherApps()
         _autoResumeOnLaunch.value = prefs.getAutoResumeOnLaunch()
         _keepScreenOn.value = prefs.getKeepScreenOn()
+        _lastCustomTimerMinutes.value = prefs.getLastCustomTimerMinutes()
 
         if (!didAutoResume && _autoResumeOnLaunch.value && !SoundManager.isAnySoundPlaying()) {
             didAutoResume = true
@@ -86,6 +91,10 @@ class MainViewModel : ViewModel() {
         }
     }
 
+    fun pauseSound(buttonData: ButtonData, context: Context) {
+        SoundManager.pauseSound(buttonData, context)
+    }
+
     fun toggleFavorite(buttonData: ButtonData, context: Context) {
         SoundManager.toggleFavorite(buttonData, context)
     }
@@ -101,9 +110,35 @@ class MainViewModel : ViewModel() {
         SoundManager.persistSoundVolumes()
     }
 
+    fun setPan(buttonData: ButtonData, pan: Float, persist: Boolean = false) {
+        SoundManager.setPan(buttonData, pan, persist = persist)
+    }
+
+    fun persistSoundPans() {
+        SoundManager.persistSoundPans()
+    }
+
     fun resetAllVolumes(context: Context) {
         SoundManager.resetAllVolumes(context)
     }
+
+    fun getAllMixes(context: Context): List<SavedMix> =
+        SoundManager.getAllMixes(context)
+
+    fun saveCurrentAsMix(name: String, context: Context): SavedMix? =
+        SoundManager.saveCurrentAsMix(name, context)
+
+    fun renameMix(id: String, newName: String, context: Context): Boolean =
+        SoundManager.renameMix(id, newName, context)
+
+    fun deleteMix(id: String, context: Context): Boolean =
+        SoundManager.deleteMix(id, context)
+
+    fun applyMix(mix: SavedMix, context: Context): Boolean =
+        SoundManager.applyMix(mix, context)
+
+    fun playRandomMix(context: Context): List<ButtonData> =
+        SoundManager.playRandomMix(context)
 
     fun importCustomSound(uri: Uri, context: Context): Result<ButtonData> =
         SoundManager.importCustomSound(uri, context)
@@ -114,6 +149,12 @@ class MainViewModel : ViewModel() {
     fun deleteCustomSound(key: String, context: Context): Boolean =
         SoundManager.deleteCustomSound(key, context)
 
+    fun exportBackupJson(context: Context): String =
+        SoundManager.exportBackupJson(context)
+
+    fun importBackupJson(json: String, context: Context): Result<Int> =
+        SoundManager.importBackupJson(json, context)
+
     fun stopAllPlayers(context: Context) {
         SoundManager.stopAllPlayers(context)
     }
@@ -121,8 +162,16 @@ class MainViewModel : ViewModel() {
     fun resumePlayers(context: Context): Boolean =
         SoundManager.resumePlayers(context)
 
-    fun startTimer(minutes: Int, context: Context) {
+    fun startTimer(minutes: Int, context: Context, isCustom: Boolean = false) {
+        if (isCustom) {
+            _lastCustomTimerMinutes.value = minutes
+            soundPreferences?.setLastCustomTimerMinutes(minutes)
+        }
         SoundManager.startSleepTimer(minutes, context)
+    }
+
+    fun addTimerMinutes(extraMinutes: Int, context: Context) {
+        SoundManager.addSleepTimerMinutes(extraMinutes, context)
     }
 
     fun cancelTimer() {
