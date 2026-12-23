@@ -17,6 +17,11 @@
     <string name="cancel_timer">Cancel Timer</string>
     <string name="sleep_timer">Sleep Timer</string>
     <string name="play_in_background">Play sounds in background</string>
+    <string name="expand">Expand</string>
+    <string name="collapse">Collapse</string>
+    <string name="no_sounds_selected">Select a sound to start playing</string>
+    <string name="notification_channel_playback">Playback Controls</string>
+    <string name="notification_channel_timer">Sleep Timer</string>
 
     <!-- Language settings -->
     <string name="language">Language</string>

@@ -32,9 +32,19 @@ class ForegroundService : Service() {
                 val intent = Intent(appContext, ForegroundService::class.java).apply {
                     action = ACTION_SYNC
                 }
-                ContextCompat.startForegroundService(appContext, intent)
+                startForegroundSafely(appContext, intent)
             } else if (isRunning) {
                 stop(appContext)
+            }
+        }
+
+        fun startForegroundSafely(context: Context, intent: Intent) {
+            try {
+                ContextCompat.startForegroundService(context.applicationContext, intent)
+            } catch (e: IllegalStateException) {
+                Timber.w(e, "Unable to start foreground service in current app state")
+            } catch (e: SecurityException) {
+                Timber.w(e, "Missing permission to start foreground service")
             }
         }
 
@@ -69,19 +79,29 @@ class ForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
+        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
         when (intent?.action) {
             ACTION_STOP_ALL -> {
                 Timber.d("Stop All action received in service")
                 SoundManager.stopAllPlayers(applicationContext, stopService = false)
                 val notification = createNotification(isPlaying = false)
-                startForeground(NOTIFICATION_ID, notification, FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                // Detach foreground service so no idle FGS stays pinned while paused,
+                // keeping the notification with a Play button for quick resume.
+                stopForeground(STOP_FOREGROUND_DETACH)
+                runCatching { notificationManager.notify(NOTIFICATION_ID, notification) }
+                    .onFailure { e -> Timber.w(e, "Failed to update paused notification") }
+                stopSelf()
             }
             ACTION_RESUME -> {
                 Timber.d("Resume action received in service")
                 SoundManager.resumePlayers(applicationContext, syncService = false)
                 val isPlaying = SoundManager.isAnySoundPlaying()
                 val notification = createNotification(isPlaying = isPlaying)
-                startForeground(NOTIFICATION_ID, notification, FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                if (!promoteToForeground(notification)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 if (!isPlaying) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -90,40 +110,41 @@ class ForegroundService : Service() {
             ACTION_SYNC -> {
                 val isPlaying = SoundManager.isAnySoundPlaying()
                 val notification = createNotification(isPlaying = isPlaying)
-                startForeground(NOTIFICATION_ID, notification, FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                if (!promoteToForeground(notification)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 if (!isPlaying) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
             }
             else -> {
-                val soundResourceIds = intent?.getIntegerArrayListExtra("soundResourceIds")
-                soundResourceIds?.forEach { resourceId ->
-                    SoundManager.getButtonData(resourceId)?.let { buttonData ->
-                        SoundManager.prepareAndStartMediaPlayer(
-                            buttonData,
-                            applicationContext,
-                            syncService = false
-                        )
-                    }
-                }
-                val isPlaying = SoundManager.isAnySoundPlaying()
-                val notification = createNotification(isPlaying = isPlaying)
-                startForeground(NOTIFICATION_ID, notification, FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-                Timber.d("Foreground service started with notification (isPlaying=$isPlaying)")
-                if (!isPlaying) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                }
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    private fun promoteToForeground(notification: Notification): Boolean {
+        return try {
+            startForeground(NOTIFICATION_ID, notification, FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            true
+        } catch (e: IllegalStateException) {
+            Timber.w(e, "Failed to promote ForegroundService")
+            false
+        } catch (e: SecurityException) {
+            Timber.w(e, "Missing permission to promote ForegroundService")
+            false
+        }
     }
 
     private fun createNotificationChannel() {
+        val localizedContext = LanguageManager.applyLocale(this)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Purga",
+            localizedContext.getString(R.string.notification_channel_playback),
             NotificationManager.IMPORTANCE_LOW
         )
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -167,7 +188,7 @@ class ForegroundService : Service() {
         return NotificationCompat.Builder(localizedContext, CHANNEL_ID)
             .setContentTitle(localizedContext.getString(R.string.app_name))
             .setContentText(contentText)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
             .addAction(action)
             .setOngoing(isPlaying)

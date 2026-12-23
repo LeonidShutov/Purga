@@ -35,17 +35,16 @@ class MainViewModel : ViewModel() {
         }
     }
 
+    fun setVolume(buttonData: ButtonData, volume: Float) {
+        SoundManager.setVolume(buttonData, volume)
+    }
+
     fun stopAllPlayers(context: Context) {
         SoundManager.stopAllPlayers(context)
     }
 
-    fun resumePlayers(context: Context) {
+    fun resumePlayers(context: Context): Boolean =
         SoundManager.resumePlayers(context)
-    }
-
-    fun prepareAndStartMediaPlayer(buttonData: ButtonData, context: Context) {
-        SoundManager.prepareAndStartMediaPlayer(buttonData, context)
-    }
 
     fun startTimer(minutes: Int, context: Context) {
         SoundManager.startSleepTimer(minutes, context)

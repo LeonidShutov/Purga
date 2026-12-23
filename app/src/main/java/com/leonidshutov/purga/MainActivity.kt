@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -109,6 +111,7 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = false
             ) {
                 MainScreen(
+                    darkTheme = darkTheme,
                     onThemeSelected = { theme ->
                         themeManager.setSelectedTheme(theme)
                         recreate()
@@ -124,6 +127,7 @@ val timerDurations = listOf(10, 30, 60, 180)
 @Composable
 fun MainScreen(
     viewModel: MainViewModel = viewModel(),
+    darkTheme: Boolean = isSystemInDarkTheme(),
     onThemeSelected: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -143,21 +147,31 @@ fun MainScreen(
         viewModel = viewModel
     )
 
+    BackHandler(enabled = showSettingsScreen) {
+        showSettingsScreen = false
+    }
+
+    val backgroundColors = if (darkTheme) {
+        listOf(
+            Color(0xFF0F2414),
+            Color(0xFF17351E),
+            Color(0xFF0B190E)
+        )
+    } else {
+        listOf(
+            Color(0xFF4CAF50),
+            Color(0xFF81C784),
+            Color(0xFF388E3C)
+        )
+    }
+
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF4CAF50),
-                            Color(0xFF81C784),
-                            Color(0xFF388E3C)
-                        )
-                    )
-                )
+                .background(brush = Brush.verticalGradient(colors = backgroundColors))
         ) {
             TopAppBarContent(
                 onTimerClick = { showTimerDialog = true },
@@ -167,12 +181,17 @@ fun MainScreen(
             )
 
             val isAnySoundPlaying = viewModel.mediaPlayersMap.values.any { it.isPlaying.value }
+            val noSoundsSelectedMessage = stringResource(R.string.no_sounds_selected)
             Button(
                 onClick = {
                     if (isAnySoundPlaying) {
                         viewModel.stopAllPlayers(context)
-                    } else {
-                        viewModel.resumePlayers(context)
+                    } else if (!viewModel.resumePlayers(context)) {
+                        Toast.makeText(
+                            context,
+                            noSoundsSelectedMessage,
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 },
                 modifier = Modifier
@@ -409,7 +428,7 @@ fun SleepTimerDialog(
     onDismiss: () -> Unit
 ) {
     var customDuration by remember { mutableStateOf("") }
-    val parsedDuration = customDuration.toIntOrNull()
+    val parsedDuration = SleepTimerUtils.parseCustomMinutes(customDuration)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -429,7 +448,9 @@ fun SleepTimerDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 TextField(
                     value = customDuration,
-                    onValueChange = { customDuration = it },
+                    onValueChange = { input ->
+                        customDuration = input.filter { it.isDigit() }.take(4)
+                    },
                     label = { Text(stringResource(R.string.custom_duration)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Number),
@@ -437,11 +458,11 @@ fun SleepTimerDialog(
                 )
                 Button(
                     onClick = {
-                        if (parsedDuration != null && parsedDuration > 0) {
+                        if (parsedDuration != null) {
                             onTimerSelected(parsedDuration)
                         }
                     },
-                    enabled = parsedDuration != null && parsedDuration > 0,
+                    enabled = parsedDuration != null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
@@ -534,7 +555,7 @@ fun Modifier.verticalScrollbar(
 
 @Composable
 fun ExpandableSoundGroup(groupName: String, sounds: List<ButtonData>, viewModel: MainViewModel) {
-    var isExpanded by remember { mutableStateOf(false) }
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
 
     Card(
         modifier = Modifier
@@ -554,7 +575,9 @@ fun ExpandableSoundGroup(groupName: String, sounds: List<ButtonData>, viewModel:
                             painter = painterResource(
                                 id = if (isExpanded) R.drawable.baseline_expand_less_24 else R.drawable.baseline_expand_more_24
                             ),
-                            contentDescription = if (isExpanded) "Collapse" else "Expand"
+                            contentDescription = stringResource(
+                                id = if (isExpanded) R.string.collapse else R.string.expand
+                            )
                         )
                     }
                 }
@@ -612,8 +635,9 @@ fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Conte
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                 ) {
                     Icon(
                         painter = painterResource(
@@ -638,8 +662,7 @@ fun SoundButton(buttonData: ButtonData, viewModel: MainViewModel, context: Conte
                     state = sliderState,
                     onValueChange = { newValue ->
                         sliderState.value = newValue
-                        buttonData.volume = newValue
-                        buttonData.mediaPlayer.setVolume(newValue, newValue)
+                        viewModel.setVolume(buttonData, newValue)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -662,10 +685,8 @@ fun TopAppBarContent(
         title = { Text(stringResource(R.string.app_name)) },
         actions = {
             if (remainingTime != null) {
-                val minutes = remainingTime / 60
-                val seconds = remainingTime % 60
                 val locale = LocalConfiguration.current.locales[0]
-                val formattedTime = String.format(locale, "%02d:%02d", minutes, seconds)
+                val formattedTime = SleepTimerUtils.formatRemainingTime(remainingTime, locale)
                 Text(
                     text = stringResource(R.string.remaining_time, formattedTime),
                     modifier = Modifier.padding(end = 16.dp)

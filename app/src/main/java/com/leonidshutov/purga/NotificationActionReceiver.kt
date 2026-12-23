@@ -3,7 +3,6 @@ package com.leonidshutov.purga
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.ContextCompat
 import timber.log.Timber
 
 class NotificationActionReceiver : BroadcastReceiver() {
@@ -14,14 +13,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 val stopIntent = Intent(context, ForegroundService::class.java).apply {
                     action = ForegroundService.ACTION_STOP_ALL
                 }
-                ContextCompat.startForegroundService(context, stopIntent)
+                ForegroundService.startForegroundSafely(context, stopIntent)
             }
             ForegroundService.ACTION_RESUME -> {
                 Timber.d("Resume action received")
                 val resumeIntent = Intent(context, ForegroundService::class.java).apply {
                     action = ForegroundService.ACTION_RESUME
                 }
-                ContextCompat.startForegroundService(context, resumeIntent)
+                ForegroundService.startForegroundSafely(context, resumeIntent)
             }
         }
     }

@@ -12,12 +12,17 @@
     <string name="sleep_timer_ended">Таймер сна завершен</string>
     <string name="playing_nature_sounds">Звуки природы</string>
     <string name="remaining_time">Осталось: %1$s</string>
-    <string name="notification_permission_required">Notification permission is required to show playback controls.</string>
+    <string name="notification_permission_required">Для отображения элементов управления воспроизведением требуется разрешение на уведомления.</string>
     <string name="settings">Настройки</string>
     <string name="close">Закрыть</string>
     <string name="cancel_timer">Отменить таймер</string>
     <string name="sleep_timer">Таймер сна</string>
     <string name="play_in_background">Продолжать звуки в фоне</string>
+    <string name="expand">Развернуть</string>
+    <string name="collapse">Свернуть</string>
+    <string name="no_sounds_selected">Выберите звук для воспроизведения</string>
+    <string name="notification_channel_playback">Управление воспроизведением</string>
+    <string name="notification_channel_timer">Таймер сна</string>
 
     <!-- Language settings -->
     <string name="language">Язык</string>

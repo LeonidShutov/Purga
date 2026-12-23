@@ -48,14 +48,14 @@ Purga, which means Blizzard in Russian, is inspired by the **Aura by Alexander G
 ### Prerequisites
 
 - Android Studio (latest version recommended)
-- Android SDK (API level 21 or higher)
+- Android SDK (API level 29 / Android 10 or higher)
 - Kotlin (latest version)
 
 ### Steps to Build and Install
 
 1. **Clone the Repository**:
    ```bash
-   git clone https://github.com/your-repo/Purga.git
+   git clone https://github.com/LeonidShutov/Purga.git
    cd Purga
 
 2. **Open the Project in Android Studio**:

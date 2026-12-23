@@ -3,7 +3,9 @@ package com.leonidshutov.purga
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.os.SystemClock
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,8 +54,18 @@ object SoundManager {
 
     private val labelResByFileName = soundCatalog.associate { it.fileName to it.labelResId }
 
+    private val audioAttributes: AudioAttributes by lazy {
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+    }
+
     private val _mediaPlayersMap = mutableStateMapOf<Int, ButtonData>()
     val mediaPlayersMap: Map<Int, ButtonData> get() = _mediaPlayersMap
+
+    private val activePlayers = mutableMapOf<Int, MediaPlayer>()
+    private val prepareGenerations = mutableMapOf<Int, Int>()
 
     private val _remainingTimeSeconds = mutableStateOf<Int?>(null)
     val remainingTimeSeconds: State<Int?> get() = _remainingTimeSeconds
@@ -67,38 +79,29 @@ object SoundManager {
             refreshLabels(context)
             return
         }
-        Timber.d("Initializing SoundManager")
-        val appContext = context.applicationContext
-        val soundResources = loadSoundResources(context)
-        soundResources.forEach { (rawResourceId, fileName, label) ->
-            try {
-                val mediaPlayer = MediaPlayer.create(appContext, rawResourceId)
-                if (mediaPlayer != null) {
-                    mediaPlayer.isLooping = true
-                    _mediaPlayersMap[rawResourceId] = ButtonData(
-                        mediaPlayer = mediaPlayer,
-                        context = appContext,
-                        rawResourceId = rawResourceId,
-                        fileName = fileName,
-                        label = label
-                    )
-                    Timber.d("Initialized MediaPlayer for: $fileName")
-                } else {
-                    Timber.e("Failed to create MediaPlayer for: $fileName")
-                }
-            } catch (e: Exception) {
-                Timber.e(e, "Error initializing MediaPlayer for: $fileName")
-            }
+        Timber.d("Initializing SoundManager catalog (lazy MediaPlayer creation)")
+        soundCatalog.forEach { entry ->
+            val label = context.getString(entry.labelResId)
+            _mediaPlayersMap[entry.rawResourceId] = ButtonData(
+                rawResourceId = entry.rawResourceId,
+                fileName = entry.fileName,
+                label = label
+            )
         }
         isInitialized = true
     }
 
     fun refreshLabels(context: Context) {
+        var changed = false
         _mediaPlayersMap.entries.toList().forEach { (rawResourceId, buttonData) ->
             val updatedLabel = resolveLabel(context, buttonData.fileName)
             if (buttonData.label != updatedLabel) {
                 _mediaPlayersMap[rawResourceId] = buttonData.copy(label = updatedLabel)
+                changed = true
             }
+        }
+        if (changed && isAnySoundPlaying()) {
+            ForegroundService.sync(context)
         }
     }
 
@@ -107,56 +110,92 @@ object SoundManager {
         return context.getString(labelResId)
     }
 
-    private fun loadSoundResources(context: Context): List<Triple<Int, String, String>> =
-        soundCatalog.map { entry ->
-            val label = context.getString(entry.labelResId)
-            Timber.d("Loaded sound: resourceId=${entry.rawResourceId}, fileName=${entry.fileName}, label=$label")
-            Triple(entry.rawResourceId, entry.fileName, label)
-        }
-
     fun getButtonData(resourceId: Int): ButtonData? = _mediaPlayersMap[resourceId]
+
+    fun getButtonDataByFileName(fileName: String): ButtonData? =
+        _mediaPlayersMap.values.firstOrNull { it.fileName == fileName }
 
     fun isAnySoundPlaying(): Boolean = _mediaPlayersMap.values.any { it.isPlaying.value }
 
-    private fun getCurrentlyPlayingIds(): Set<Int> =
+    private fun getCurrentlyPlayingKeys(): Set<String> =
         _mediaPlayersMap.values
             .filter { it.isPlaying.value }
-            .map { it.rawResourceId }
+            .map { it.fileName }
             .toSet()
+
+    fun setVolume(buttonData: ButtonData, volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        buttonData.volume = clamped
+        val player = activePlayers[buttonData.rawResourceId] ?: return
+        runCatching {
+            player.setVolume(clamped, clamped)
+        }.onFailure { e ->
+            Timber.w(e, "Ignoring volume update error for: ${buttonData.fileName}")
+        }
+    }
+
+    private fun nextGeneration(resourceId: Int): Int {
+        val next = (prepareGenerations[resourceId] ?: 0) + 1
+        prepareGenerations[resourceId] = next
+        return next
+    }
+
+    private fun releasePlayer(resourceId: Int) {
+        val player = activePlayers.remove(resourceId) ?: return
+        runCatching {
+            player.setOnPreparedListener(null)
+            player.setOnErrorListener(null)
+            if (player.isPlaying) {
+                player.stop()
+            }
+        }.onFailure { e ->
+            Timber.w(e, "Ignoring MediaPlayer stop error for resourceId=$resourceId")
+        }
+        runCatching {
+            player.release()
+        }.onFailure { e ->
+            Timber.w(e, "Ignoring MediaPlayer release error for resourceId=$resourceId")
+        }
+    }
 
     fun pauseSound(buttonData: ButtonData, context: Context) {
         val appContext = context.applicationContext
-        runCatching {
-            buttonData.lastPosition = buttonData.mediaPlayer.currentPosition
-            if (buttonData.mediaPlayer.isPlaying) {
-                buttonData.mediaPlayer.pause()
+        val resourceId = buttonData.rawResourceId
+        nextGeneration(resourceId)
+        activePlayers[resourceId]?.let { player ->
+            runCatching {
+                buttonData.lastPosition = player.currentPosition
+            }.onFailure { e ->
+                Timber.w(e, "Ignoring currentPosition error while pausing: ${buttonData.fileName}")
             }
-        }.onFailure { e ->
-            Timber.e(e, "Error pausing MediaPlayer for: ${buttonData.fileName}")
         }
+        releasePlayer(resourceId)
         buttonData.isPlaying.value = false
-        SoundPreferences(appContext).savePlayingSounds(getCurrentlyPlayingIds())
+        SoundPreferences(appContext).savePlayingSounds(getCurrentlyPlayingKeys())
         ForegroundService.sync(appContext)
     }
 
-    fun stopAllPlayers(context: Context, stopService: Boolean = true) {
-        Timber.d("stopAllPlayers called")
+    fun stopAllPlayers(
+        context: Context,
+        stopService: Boolean = true,
+        cancelTimer: Boolean = true
+    ) {
+        Timber.d("stopAllPlayers called (stopService=$stopService, cancelTimer=$cancelTimer)")
         val appContext = context.applicationContext
-        val currentlyPlayingIds = getCurrentlyPlayingIds()
-        if (currentlyPlayingIds.isNotEmpty()) {
+        val currentlyPlayingKeys = getCurrentlyPlayingKeys()
+        if (currentlyPlayingKeys.isNotEmpty()) {
             // Preserve the last active sound set so Play/Resume restores them.
-            SoundPreferences(appContext).savePlayingSounds(currentlyPlayingIds)
+            SoundPreferences(appContext).savePlayingSounds(currentlyPlayingKeys)
+        }
+
+        if (cancelTimer) {
+            cancelSleepTimer()
         }
 
         _mediaPlayersMap.values.forEach { buttonData ->
-            runCatching {
-                if (buttonData.isPlaying.value || buttonData.mediaPlayer.isPlaying) {
-                    buttonData.mediaPlayer.pause()
-                }
-                buttonData.mediaPlayer.seekTo(0)
-            }.onFailure { e ->
-                Timber.w(e, "Ignoring MediaPlayer state error on stop for: ${buttonData.fileName}")
-            }
+            val resourceId = buttonData.rawResourceId
+            nextGeneration(resourceId)
+            releasePlayer(resourceId)
             buttonData.isPlaying.value = false
             buttonData.lastPosition = 0
         }
@@ -166,18 +205,26 @@ object SoundManager {
         }
     }
 
-    fun resumePlayers(context: Context, syncService: Boolean = true) {
+    /**
+     * Resumes previously selected sounds. Returns true if at least one sound was started.
+     */
+    fun resumePlayers(context: Context, syncService: Boolean = true): Boolean {
         val appContext = context.applicationContext
         val soundPreferences = SoundPreferences(appContext)
-        val playingSounds = soundPreferences.getPlayingSounds()
-        playingSounds.forEach { soundId ->
-            _mediaPlayersMap[soundId]?.let { buttonData ->
+        val playingSoundKeys = soundPreferences.getPlayingSounds()
+        if (playingSoundKeys.isEmpty()) {
+            return false
+        }
+        playingSoundKeys.forEach { soundKey ->
+            getButtonDataByFileName(soundKey)?.let { buttonData ->
                 prepareAndStartMediaPlayer(buttonData, appContext, syncService = false)
             }
         }
-        if (syncService && isAnySoundPlaying()) {
+        val started = isAnySoundPlaying()
+        if (syncService && started) {
             ForegroundService.sync(appContext)
         }
+        return started
     }
 
     fun prepareAndStartMediaPlayer(
@@ -186,50 +233,102 @@ object SoundManager {
         syncService: Boolean = true
     ) {
         val appContext = context.applicationContext
-        val mediaPlayer = buttonData.mediaPlayer
-        val rawResourceId = buttonData.rawResourceId
+        val resourceId = buttonData.rawResourceId
+        val generation = nextGeneration(resourceId)
+        releasePlayer(resourceId)
 
+        var mediaPlayer: MediaPlayer? = null
         try {
-            mediaPlayer.reset()
-            appContext.resources.openRawResourceFd(rawResourceId).use { rawFileDescriptor ->
-                mediaPlayer.setDataSource(
-                    rawFileDescriptor.fileDescriptor,
-                    rawFileDescriptor.startOffset,
-                    rawFileDescriptor.length
-                )
-                mediaPlayer.prepare()
-                mediaPlayer.isLooping = true
-                mediaPlayer.setVolume(buttonData.volume, buttonData.volume)
-                if (buttonData.lastPosition > 0) {
-                    mediaPlayer.seekTo(buttonData.lastPosition)
+            mediaPlayer = MediaPlayer().apply {
+                setAudioAttributes(audioAttributes)
+                isLooping = true
+                setVolume(buttonData.volume, buttonData.volume)
+                setOnPreparedListener { preparedPlayer ->
+                    if (prepareGenerations[resourceId] != generation) {
+                        runCatching { preparedPlayer.release() }
+                            .onFailure { e -> Timber.w(e, "Ignoring stale MediaPlayer release error") }
+                        return@setOnPreparedListener
+                    }
+                    runCatching {
+                        preparedPlayer.setVolume(buttonData.volume, buttonData.volume)
+                        if (buttonData.lastPosition > 0) {
+                            preparedPlayer.seekTo(buttonData.lastPosition)
+                        }
+                        preparedPlayer.start()
+                    }.onFailure { e ->
+                        Timber.e(e, "Error starting MediaPlayer for: ${buttonData.fileName}")
+                        releasePlayer(resourceId)
+                        buttonData.isPlaying.value = false
+                        SoundPreferences(appContext).savePlayingSounds(getCurrentlyPlayingKeys())
+                        ForegroundService.sync(appContext)
+                    }
                 }
-                mediaPlayer.start()
-                buttonData.isPlaying.value = true
+                setOnErrorListener { _, what, extra ->
+                    Timber.e("MediaPlayer error for ${buttonData.fileName}: what=$what, extra=$extra")
+                    if (prepareGenerations[resourceId] == generation) {
+                        releasePlayer(resourceId)
+                        buttonData.isPlaying.value = false
+                        SoundPreferences(appContext).savePlayingSounds(getCurrentlyPlayingKeys())
+                        ForegroundService.sync(appContext)
+                    }
+                    true
+                }
             }
-            SoundPreferences(appContext).savePlayingSounds(getCurrentlyPlayingIds())
+
+            appContext.resources.openRawResourceFd(resourceId).use { afd ->
+                mediaPlayer.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            }
+
+            activePlayers[resourceId] = mediaPlayer
+            buttonData.isPlaying.value = true
+            SoundPreferences(appContext).savePlayingSounds(getCurrentlyPlayingKeys())
+            mediaPlayer.prepareAsync()
+
             if (syncService) {
                 ForegroundService.sync(appContext)
             }
         } catch (e: Exception) {
-            Timber.e(e, "Error preparing or starting MediaPlayer for: ${buttonData.fileName}")
+            Timber.e(e, "Error preparing MediaPlayer for: ${buttonData.fileName}")
+            if (mediaPlayer != null) {
+                runCatching { mediaPlayer.release() }
+                    .onFailure { releaseError -> Timber.w(releaseError, "Ignoring failed MediaPlayer release error") }
+            }
+            activePlayers.remove(resourceId)
+            buttonData.isPlaying.value = false
+            SoundPreferences(appContext).savePlayingSounds(getCurrentlyPlayingKeys())
+            if (syncService) {
+                ForegroundService.sync(appContext)
+            }
         }
     }
 
     fun startSleepTimer(minutes: Int, context: Context) {
         if (minutes <= 0) return
         val appContext = context.applicationContext
+        val durationMs = SleepTimerUtils.minutesToDurationMs(minutes)
+        val endTimeElapsedMs = SystemClock.elapsedRealtime() + durationMs
+
         timerJob?.cancel()
-        _remainingTimeSeconds.value = minutes * 60
+        _remainingTimeSeconds.value = SleepTimerUtils.computeRemainingSeconds(
+            endTimeElapsedMs = endTimeElapsedMs,
+            nowElapsedMs = SystemClock.elapsedRealtime()
+        )
+
         timerJob = scope.launch {
-            while ((_remainingTimeSeconds.value ?: 0) > 0) {
-                delay(1000L)
-                val current = _remainingTimeSeconds.value ?: break
-                if (current > 0) {
-                    _remainingTimeSeconds.value = current - 1
+            while (true) {
+                val remaining = SleepTimerUtils.computeRemainingSeconds(
+                    endTimeElapsedMs = endTimeElapsedMs,
+                    nowElapsedMs = SystemClock.elapsedRealtime()
+                )
+                if (remaining <= 0) {
+                    break
                 }
+                _remainingTimeSeconds.value = remaining
+                delay(500L)
             }
             _remainingTimeSeconds.value = null
-            stopAllPlayers(appContext)
+            timerJob = null
+            stopAllPlayers(appContext, cancelTimer = false)
             showTimerEndNotification(appContext)
         }
     }
@@ -246,7 +345,7 @@ object SoundManager {
             localizedContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             TIMER_CHANNEL_ID,
-            "Timer Notifications",
+            localizedContext.getString(R.string.notification_channel_timer),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
             enableVibration(false)
@@ -257,13 +356,17 @@ object SoundManager {
         val notification = NotificationCompat.Builder(localizedContext, TIMER_CHANNEL_ID)
             .setContentTitle(localizedContext.getString(R.string.app_name))
             .setContentText(localizedContext.getString(R.string.sleep_timer_ended))
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setAutoCancel(true)
             .setSound(null)
             .setVibrate(null)
             .build()
 
-        notificationManager.notify(TIMER_NOTIFICATION_ID, notification)
+        runCatching {
+            notificationManager.notify(TIMER_NOTIFICATION_ID, notification)
+        }.onFailure { e ->
+            Timber.w(e, "Failed to post timer-end notification")
+        }
     }
 }

@@ -1,6 +1,8 @@
 package com.leonidshutov.purga.ui.theme
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -16,31 +18,45 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple40,
-    onPrimary = Color.White,
-    primaryContainer = Purple700,
-    onPrimaryContainer = Color.White,
-    secondary = Teal200,
-    onSecondary = Color.Black,
-    secondaryContainer = Teal700,
-    onSecondaryContainer = Color.Black
+    primary = ForestGreenPrimaryDark,
+    onPrimary = ForestOnPrimaryDark,
+    primaryContainer = ForestGreenContainerDark,
+    onPrimaryContainer = ForestOnContainerDark,
+    secondary = ForestSecondaryDark,
+    onSecondary = ForestOnPrimaryDark,
+    secondaryContainer = ForestSecondaryContainerDark,
+    onSecondaryContainer = ForestOnContainerDark,
+    background = ForestBackgroundDark,
+    onBackground = ForestOnSurfaceDark,
+    surface = ForestSurfaceDark,
+    onSurface = ForestOnSurfaceDark
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
+    primary = ForestGreenPrimaryLight,
     onPrimary = Color.White,
-    primaryContainer = Purple700,
-    onPrimaryContainer = Color.White,
-    secondary = Teal200,
-    onSecondary = Color.Black,
-    secondaryContainer = Teal700,
-    onSecondaryContainer = Color.Black
+    primaryContainer = ForestGreenContainerLight,
+    onPrimaryContainer = ForestOnContainerLight,
+    secondary = ForestSecondaryLight,
+    onSecondary = Color.White,
+    secondaryContainer = ForestSecondaryContainerLight,
+    onSecondaryContainer = ForestOnContainerLight,
+    background = ForestBackgroundLight,
+    onBackground = ForestOnSurfaceLight,
+    surface = ForestSurfaceLight,
+    onSurface = ForestOnSurfaceLight
 )
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 @Composable
 fun PurgaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -54,8 +70,11 @@ fun PurgaTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+            view.context.findActivity()?.window?.let { window ->
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+            }
         }
     }
 

@@ -6,18 +6,19 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 
 - `app/`: Main application module.
   - `src/main/java/com/leonidshutov/purga/`: Application source code.
-    - `SoundManager.kt`: Singleton that manages sound loading, `MediaPlayer` instances, playback/pause/resume state, and the sleep timer.
-    - `ButtonData.kt`: Data class for sound button state (player reference, position, volume, playing state, label).
+    - `SoundManager.kt`: Singleton that manages the sound catalog, lazy async `MediaPlayer` instances, playback/pause/resume state, safe volume updates, and the sleep timer.
+    - `SleepTimerUtils.kt`: Pure overflow-safe sleep timer validation, duration conversion, remaining-time math, and formatting helpers.
+    - `ButtonData.kt`: Data class for sound button UI state (position, volume, playing state, label).
     - `ForegroundService.kt`: Handles background sound playback and media notification controls using `SoundManager`.
-    - `MainActivity.kt`: Main Compose UI entry point, lifecycle observer, sleep timer/settings dialogs, and `Modifier.verticalScrollbar`.
-    - `MainViewModel.kt`: UI state wrapper delegating playback and timer actions to `SoundManager` and `SoundPreferences`.
-    - `SoundPreferences.kt`: Manages active sound selection and `play_in_background` persistence.
+    - `MainActivity.kt`: Main Compose UI entry point, lifecycle observer, `BackHandler` for settings, sleep timer/settings dialogs, and `Modifier.verticalScrollbar`.
+    - `MainViewModel.kt`: UI state wrapper delegating playback, volume, and timer actions to `SoundManager` and `SoundPreferences`.
+    - `SoundPreferences.kt`: Manages active sound selection (by stable `fileName` keys) and `play_in_background` persistence.
     - `ThemeManager.kt`: Manages light/dark/system theme preference.
     - `LanguageManager.kt`: Manages persistent in-app locale selection (`system`, `en`, `ru`) and context wrapping.
     - `NotificationActionReceiver.kt`: Routes notification Play/Pause actions to `ForegroundService`.
-    - `ui/theme/`: Material 3 theme, colors, and typography (`Theme.kt`, `Color.kt`, `Type.kt`).
+    - `ui/theme/`: Material 3 theme, forest colors, and typography (`Theme.kt`, `Color.kt`, `Type.kt`).
   - `src/main/res/raw/`: Audio files for nature sounds and `keep.xml`.
-  - `src/main/res/values*/strings.xml`: Localized strings (default/English and Russian).
+  - `src/main/res/values*/strings.xml`: Localized strings (default English and Russian).
 - `build.gradle.kts`: Project-level build configuration.
 - `app/build.gradle.kts`: App-level build configuration (includes root-relative `local.properties` release signing lookup).
 - `gradle/wrapper/gradle-wrapper.properties`: Gradle wrapper configuration.
@@ -52,6 +53,7 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 - **Theme & Locale Persistence:** Added `LanguageManager` and `SoundManager.refreshLabels` so language choices persist across restarts and update sound labels; fixed `"system"` theme to follow `isSystemInDarkTheme()`.
 - **Vertical Scrolling & Edge-to-Edge:** Added `verticalScroll` with a visible `Modifier.verticalScrollbar` indicator on `SoundGroups`, scrollable settings/dialogs, and `enableEdgeToEdge()` with safe-drawing insets.
 - **Material 3 1.5.0 Deprecations & Play Compliance:** Migrated `ListItem` to trailing `content` lambda and `Slider` to `SliderState`; bumped `targetSdk` to `36` (Android 16), added explicit `android:exported="false"` on internal receiver/service, and disabled Play App Bundle language splitting (`bundle.language.enableSplit = false`) so in-app EN/RU switching works in Play installs.
+- **Bug Audit Fixes:** Persisted active sounds by stable `fileName` keys instead of `R.raw` IDs; switched `SoundManager` to lazy `prepareAsync()` `MediaPlayer` lifecycle with cancellation guards and safe `setVolume`; hardened `ForegroundService` (`START_NOT_STICKY`, detach on stop, guarded `startForeground`); fixed sleep timer `Int` overflow, Doze drift (`elapsedRealtime`), `H:MM:SS` formatting, and cancellation on manual stop; gave dark/light themes distinct forest palettes and safe `Activity` unwrapping; added `BackHandler` for settings, `rememberSaveable` for group expansion, empty-Play toast, localized RU/channel/accessibility strings, and monochrome `ic_notification`.
 
 ## Development Tasks
 
@@ -59,3 +61,4 @@ Purga is a free Android app that plays nature sounds (birds, water, forest ambia
 2. **DONE:** Investigate and fix the crash in release/distribution builds.
 3. **DONE:** Fix playback/lifecycle/theme/locale bugs and add vertical scrolling with a visible scrollbar indicator.
 4. **DONE:** Upgrade to Gradle 9.9.4, AGP 9.5.3 (built-in Kotlin), Kotlin Compose plugin 2.5.0, Compose BOM 2026.12.00, `compileSdk = 37.1`, `targetSdk = 36`, latest AndroidX dependencies, fix Material 3 1.5.0 deprecation warnings, and validate Google Play compliance.
+5. **DONE:** Fix all audited bugs, add `SleepTimerUtilsTest`, clean duplicate/template resources, and update `README.md`.
