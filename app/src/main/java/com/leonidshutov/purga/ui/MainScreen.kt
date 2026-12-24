@@ -72,7 +72,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -408,33 +407,32 @@ fun MainScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                bottomContentPadding = if (isAnySoundPlaying) 96.dp else 16.dp
+                applyBottomInset = !isAnySoundPlaying
             )
-        }
 
-        AnimatedVisibility(
-            visible = isAnySoundPlaying,
-            enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-            exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            AnimatedVisibility(
+                visible = isAnySoundPlaying,
+                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                modifier = Modifier
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                NowPlayingBar(
+                    activeSounds = activeSounds,
+                    onClick = { showActiveMixSheet = true },
+                    onStopAll = { viewModel.stopAllPlayers(context) }
                 )
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            NowPlayingBar(
-                activeSounds = activeSounds,
-                onClick = { showActiveMixSheet = true },
-                onStopAll = { viewModel.stopAllPlayers(context) }
-            )
+            }
         }
 
         if (showSettingsScreen) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(brush = Brush.verticalGradient(colors = backgroundColors))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -606,7 +604,7 @@ private fun SoundGroups(
     onRenameCustomSound: (ButtonData) -> Unit,
     onDeleteCustomSound: (ButtonData) -> Unit,
     modifier: Modifier = Modifier,
-    bottomContentPadding: Dp = 16.dp
+    applyBottomInset: Boolean = true
 ) {
     val scrollState = rememberScrollState()
     val trimmedQuery = searchQuery.trim()
@@ -617,9 +615,13 @@ private fun SoundGroups(
             .verticalScrollbar(scrollState)
             .verticalScroll(scrollState)
             .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                if (applyBottomInset) {
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                } else {
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                }
             )
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomContentPadding)
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (applyBottomInset) 16.dp else 8.dp)
     ) {
         if (trimmedQuery.isNotEmpty()) {
             val matches = allSounds
