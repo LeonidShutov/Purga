@@ -1,0 +1,7 @@
+• 48 full-length sounds in 8 sections (Rain, Cozy, Noise, Owl, Waves, Crickets & more)
+• Opus 48 kbps audio (~24% smaller release, full durations kept)
+• Saved mixes, 5 presets, Favorites, and Random Mix
+• Import custom MP3/audio ("My Sounds") with zero storage permission
+• Stereo L/R balance, master volume, fade-in/out & JSON backup/restore
+• Home widget, Quick Settings tile, search bar & +15m timer buttons
+• Upgraded media notification, audio focus, stop-on-close & new icon
