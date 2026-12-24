@@ -28,8 +28,13 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n1)"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          echo "Accepted Android SDK licenses via $SDKMANAGER"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
