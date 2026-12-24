@@ -1,0 +1,121 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$KEYSTORE_BASE64" ] && missing="$missing KEYSTORE_BASE64"
+          [ -z "$SIGNING_STORE_PASSWORD" ] && missing="$missing SIGNING_STORE_PASSWORD"
+          [ -z "$SIGNING_KEY_ALIAS" ] && missing="$missing SIGNING_KEY_ALIAS"
+          [ -z "$SIGNING_KEY_PASSWORD" ] && missing="$missing SIGNING_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required repository secret(s):$missing"
+            echo "Add them under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Decode keystore and configure signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          python3 - <<'EOF'
+          import base64, os, pathlib
+
+          ks_path = pathlib.Path(os.environ["RUNNER_TEMP"]) / "release.jks"
+          ks_bytes = base64.b64decode("".join(os.environ["KEYSTORE_BASE64"].split()))
+          ks_path.write_bytes(ks_bytes)
+          ks_path.chmod(0o600)
+
+          def esc(val: str) -> str:
+              return val.replace("\\", "\\\\").replace("\r", "").replace("\n", "\\n")
+
+          lines = [
+              f"signing.storeFile={esc(str(ks_path))}",
+              f"signing.storePassword={esc(os.environ['SIGNING_STORE_PASSWORD'])}",
+              f"signing.keyAlias={esc(os.environ['SIGNING_KEY_ALIAS'])}",
+              f"signing.keyPassword={esc(os.environ['SIGNING_KEY_PASSWORD'])}",
+          ]
+          pathlib.Path("local.properties").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          EOF
+
+      - name: Run unit tests, build signed APK & AAB
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease bundleRelease --stacktrace
+
+      - name: Prepare release artifacts
+        id: meta
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            VERSION="${{ github.ref_name }}"
+          else
+            VERSION="v$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Purga-${VERSION}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "dist/Purga-${VERSION}.aab"
+          (cd dist && sha256sum "Purga-${VERSION}.apk" > "Purga-${VERSION}.apk.sha256")
+          ls -lh dist/
+
+      - name: Upload signed APK & AAB workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: purga-release-${{ steps.meta.outputs.version }}
+          path: dist/*
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Purga ${{ steps.meta.outputs.version }}
+          generate_release_notes: true
+          files: |
+            dist/Purga-${{ steps.meta.outputs.version }}.apk
+            dist/Purga-${{ steps.meta.outputs.version }}.apk.sha256
+
+      - name: Remove temporary signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" local.properties
