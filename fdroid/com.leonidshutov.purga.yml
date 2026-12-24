@@ -1,0 +1,26 @@
+Categories:
+  - Multimedia
+License: GPL-3.0-only
+AuthorName: Leonid Shutov
+AuthorEmail: leonidshutovdeveloper@gmail.com
+SourceCode: https://github.com/LeonidShutov/Purga
+IssueTracker: https://github.com/LeonidShutov/Purga/issues
+Changelog: https://github.com/LeonidShutov/Purga/releases
+
+AutoName: Purga
+
+RepoType: git
+Repo: https://github.com/LeonidShutov/Purga.git
+
+Builds:
+  - versionName: '0.3'
+    versionCode: 5
+    commit: v0.3
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: '0.3'
+CurrentVersionCode: 5
