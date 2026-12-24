@@ -49,7 +49,7 @@ We may update this Privacy Policy from time to time. Any changes will be posted 
 
 ## 7. Contact Us
 If you have any questions or concerns about this Privacy Policy, please contact us at:
-- **Email:** leonidshutovdeveloper@gmail.com
+- **Email:** leonidshutov81@gmail.com
 
 ---
 

@@ -1,0 +1,2 @@
+• Обновлен applicationId (com.leonidshutov.purga.app) для единого идентификатора в Google Play и F-Droid
+• Обновлен контактный email в Политике конфиденциальности

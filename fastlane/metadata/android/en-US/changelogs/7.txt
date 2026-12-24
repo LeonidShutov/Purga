@@ -1,0 +1,2 @@
+• Updated applicationId to com.leonidshutov.purga.app for Google Play & F-Droid parity
+• Updated contact email in Privacy Policy
