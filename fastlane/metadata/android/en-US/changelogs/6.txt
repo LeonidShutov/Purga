@@ -1,0 +1,3 @@
+• F-Droid reproducible build support (disabled APK/AAB dependency metadata block)
+• Safe release signingConfig lookup when building from source without local signing config
+• Includes polished white status bar icons, solid docked Now Playing bar with equalizer icon, and opaque Settings backdrop

@@ -24,13 +24,19 @@ android {
         applicationId = "com.leonidshutov.purga"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3"
+        versionCode = 6
+        versionName = "0.3.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
+    }
+
+    dependenciesInfo {
+        // Disable encrypted dependency metadata block for F-Droid reproducible builds
+        includeInApk = false
+        includeInBundle = false
     }
 
     signingConfigs {
@@ -57,9 +63,9 @@ android {
             ndk.debugSymbolLevel = "full"
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
 
-            // Only apply release signing if properties are present
-            if (signingConfigs.getByName("release").storeFile != null) {
-                signingConfig = signingConfigs.getByName("release")
+            // Only apply release signing if configured (safe when F-Droid strips signingConfigs)
+            signingConfigs.findByName("release")?.takeIf { it.storeFile != null }?.let {
+                signingConfig = it
             }
         }
     }
