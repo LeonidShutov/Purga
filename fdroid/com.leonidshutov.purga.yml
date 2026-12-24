@@ -1,8 +1,8 @@
 Categories:
-  - Multimedia
+  - Ambient Sound
 License: GPL-3.0-only
 AuthorName: Leonid Shutov
-AuthorEmail: leonidshutovdeveloper@gmail.com
+AuthorEmail: leonidshutov81@gmail.com
 SourceCode: https://github.com/LeonidShutov/Purga
 IssueTracker: https://github.com/LeonidShutov/Purga/issues
 Changelog: https://github.com/LeonidShutov/Purga/releases
@@ -11,16 +11,19 @@ AutoName: Purga
 
 RepoType: git
 Repo: https://github.com/LeonidShutov/Purga.git
+Binaries: https://github.com/LeonidShutov/Purga/releases/download/v%v/Purga-v%v.apk
 
 Builds:
-  - versionName: '0.3'
-    versionCode: 5
-    commit: v0.3
+  - versionName: '0.3.1'
+    versionCode: 6
+    commit: 12077b9ab0606161136fb52c9a843bd2576856a8
     subdir: app
     gradle:
       - yes
 
+AllowedAPKSigningKeys: a6aa4449161a6aacfdc5b2cc7932d93cdeac0e4e2815a738acc023598282d00a
+
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: '0.3'
-CurrentVersionCode: 5
+CurrentVersion: '0.3.1'
+CurrentVersionCode: 6
