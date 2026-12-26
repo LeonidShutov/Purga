@@ -211,7 +211,11 @@ class ForegroundService : Service() {
             }
             ACTION_PAUSE -> {
                 Timber.d("Pause action received in service")
-                SoundManager.pauseAllPlayers(applicationContext, keepPausedNotification = false)
+                SoundManager.pauseAllPlayers(
+                    applicationContext,
+                    keepPausedNotification = false,
+                    updateService = false
+                )
                 transitionToPausedNotification()
             }
             ACTION_STOP_ALL -> {
@@ -268,9 +272,19 @@ class ForegroundService : Service() {
     }
 
     private fun transitionToPausedNotification() {
+        if (SoundManager.getDisplaySoundLabels(this).isEmpty()) {
+            cancelNotification()
+            if (::mediaSession.isInitialized) {
+                mediaSession.isActive = false
+            }
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
         val notification = updateMediaSessionAndBuildNotification(isPlaying = false)
-        // Detach foreground service so no idle FGS stays pinned while paused,
-        // keeping the media card visible with Play and Stop buttons.
+        // Detach from foreground without calling stopSelf() so the MediaSession
+        // stays alive for media-card Resume and headset Play/Pause keys.
+        // Explicit Stop, notification swipe-away, recents swipe, and timer expiry still stopSelf().
         stopForeground(STOP_FOREGROUND_DETACH)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         runCatching {
@@ -278,7 +292,6 @@ class ForegroundService : Service() {
         }.onFailure { e ->
             Timber.w(e, "Failed to post paused media notification")
         }
-        stopSelf()
     }
 
     private fun cancelNotification() {

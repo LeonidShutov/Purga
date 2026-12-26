@@ -1,0 +1,5 @@
+• Replaced all 21 BBC-tagged tracks with verified CC0 & public-domain recordings (see SOUND_CREDITS.md)
+• Upgraded 20 short sounds (<3 min) to longer 3–24 min tracks (47 of 48 are now 3–35 min, ~4.9 hrs total)
+• Fixed resuming after pause from the media notification and headset keys (MediaSession stays alive; fixed ACTION_PAUSE race)
+• Updated 5 sound labels to match new recordings
+• ~12.5 MB less bundled audio

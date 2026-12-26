@@ -759,7 +759,8 @@ object SoundManager {
     fun pauseAllPlayers(
         context: Context,
         keepPausedNotification: Boolean = true,
-        abandonFocus: Boolean = true
+        abandonFocus: Boolean = true,
+        updateService: Boolean = true
     ) {
         val appContext = context.applicationContext
         val currentlyPlayingKeys = getCurrentlyPlayingKeys()
@@ -781,10 +782,12 @@ object SoundManager {
             abandonAudioFocus(appContext)
         }
 
-        if (keepPausedNotification) {
-            ForegroundService.showPausedNotification(appContext)
-        } else {
-            ForegroundService.stop(appContext)
+        if (updateService) {
+            if (keepPausedNotification) {
+                ForegroundService.showPausedNotification(appContext)
+            } else {
+                ForegroundService.stop(appContext)
+            }
         }
         notifyExternalSurfaces(appContext)
     }

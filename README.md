@@ -20,11 +20,11 @@ Purga is a free, open-source, ad-free Android app for mixing nature sounds, ambi
 
 - **48 Built-In Full-Length Sounds (8 Categories)**:
   - **Rain**: Summer Rain, Rain on Puddle, Rain on Tent, Rain on Car Roof, Rain on Windshield
-  - **Water**: Beach Waves, Forest Stream, Lake Sounds, Marsh, Mountain Stream, Ocean Waves, Riverside, Sea Cliffs
+  - **Water**: Beach Waves, Forest Stream, Marsh, Mountain Stream, Ocean Waves, Pebble Shore, Riverside, Sea Cliffs
   - **Forest**: Bonfire, Forest Edge, Night Forest, Rainforest, Wind in Trees
-  - **Weather**: Blizzard, Blizzard 2, Hail, Rain & Storm, Thunder, Wind Outside, Winter
-  - **Birds**: Barn Owl, Birds, Birds 2, Birds 3, Dawn Chorus, Evening Birds, Parrots, Seagulls, Snow Goose
-  - **Animals**: Cicadas, Frogs, Humpback Whale, Humpback Whale 2, Night Crickets
+  - **Weather**: Blizzard, Blizzard 2, Heavy Rain, Rain & Storm, Thunder, Wind Outside, Winter Wind
+  - **Birds**: Barn Owl, Birds, Birds 2, Birds 3, Canada Geese, Dawn Chorus, Evening Birds, Parrots, Seagulls
+  - **Animals**: Cicadas, Frogs, Humpback Whale, Night Crickets, Whales & Dolphins
   - **Cozy & Ambience**: Coffee Shop, Fireplace, Purring Cat, Train Ride, Wind Chimes
   - **Noise**: White Noise, Pink Noise, Fan, Soft AC Hum
 - **Layered Mixing, Volume & Stereo Balance**: Combine multiple sounds at once with independent volume, master volume, and left/right stereo panning per sound.
@@ -70,7 +70,7 @@ Purga (meaning *Blizzard* in Russian) is inspired by **Aura by Alexander Glazkov
 
 ## Sound Credits & Licensing
 
-All bundled audio is stored as 48 kbps VBR Opus (`.ogg`) preserving full original durations. See [SOUND_CREDITS.md](SOUND_CREDITS.md) for CC0 BigSoundBank field-recording credits and procedurally generated White/Pink noise details.
+All 48 bundled audio tracks are stored as 48 kbps VBR Opus (`.ogg`) files (**294 minutes / 4.9 hours total**, **94 MB**, 47 of 48 tracks 3–35 minutes long), using verified CC0 and public-domain field recordings (BigSoundBank, Radio Aporee, Freesound CC0, NOAA, U.S. National Park Service, and Wikimedia Commons) plus 2 original 5-minute White/Pink noise tracks. See [SOUND_CREDITS.md](SOUND_CREDITS.md) for the full source list, licenses, and durations.
 
 ## Privacy Policy
 

@@ -2,11 +2,11 @@ Purga is a free, open-source, ad-free offline app for mixing nature sounds, ambi
 
 48 FULL-LENGTH SOUNDS ACROSS 8 CATEGORIES
 • Rain: Summer Rain, Rain on Puddle, Rain on Tent, Rain on Car Roof, Rain on Windshield
-• Water: Beach Waves, Forest Stream, Lake Sounds, Marsh, Mountain Stream, Ocean Waves, Riverside, Sea Cliffs
+• Water: Beach Waves, Forest Stream, Marsh, Mountain Stream, Ocean Waves, Pebble Shore, Riverside, Sea Cliffs
 • Forest: Bonfire, Forest Edge, Night Forest, Rainforest, Wind in Trees
-• Weather: Blizzard, Blizzard 2, Hail, Rain & Storm, Thunder, Wind Outside, Winter
-• Birds: Barn Owl, Birds, Birds 2, Birds 3, Dawn Chorus, Evening Birds, Parrots, Seagulls, Snow Goose
-• Animals: Cicadas, Frogs, Humpback Whale, Humpback Whale 2, Night Crickets
+• Weather: Blizzard, Blizzard 2, Heavy Rain, Rain & Storm, Thunder, Wind Outside, Winter Wind
+• Birds: Barn Owl, Birds, Birds 2, Birds 3, Canada Geese, Dawn Chorus, Evening Birds, Parrots, Seagulls
+• Animals: Cicadas, Frogs, Humpback Whale, Night Crickets, Whales & Dolphins
 • Cozy & Ambience: Coffee Shop, Fireplace, Purring Cat, Train Ride, Wind Chimes
 • Noise: White Noise, Pink Noise, Fan, Soft AC Hum
 
