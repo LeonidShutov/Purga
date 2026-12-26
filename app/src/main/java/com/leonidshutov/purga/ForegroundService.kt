@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -17,7 +18,10 @@ import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import timber.log.Timber
@@ -35,6 +39,7 @@ class ForegroundService : Service() {
         private const val CHANNEL_ID = "purga_channel"
         private const val NOTIFICATION_ID = 1
         private const val ARTWORK_SIZE_PX = 256
+        private const val PAUSED_FGS_TIMEOUT_MS = 10 * 60 * 1000L
 
         @Volatile
         var isRunning: Boolean = false
@@ -103,6 +108,13 @@ class ForegroundService : Service() {
     private lateinit var mediaSession: MediaSession
     private var artworkBitmap: Bitmap? = null
     private var noisyReceiverRegistered = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val pausedTimeoutRunnable = Runnable {
+        if (!SoundManager.isAnySoundPlaying()) {
+            Timber.d("Paused FGS timeout reached; detaching foreground service")
+            stopForeground(STOP_FOREGROUND_DETACH)
+        }
+    }
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent?) {
@@ -127,9 +139,11 @@ class ForegroundService : Service() {
 
         mediaSession = MediaSession(this, "PurgaMediaSession").apply {
             setSessionActivity(buildContentPendingIntent())
+            registerMediaButtonReceiver(this)
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
                     Timber.d("MediaSession onPlay")
+                    cancelPausedTimeout()
                     val started = SoundManager.resumePlayers(applicationContext, syncService = false)
                     if (started) {
                         val notification = updateMediaSessionAndBuildNotification(isPlaying = true)
@@ -146,6 +160,7 @@ class ForegroundService : Service() {
 
                 override fun onStop() {
                     Timber.d("MediaSession onStop")
+                    cancelPausedTimeout()
                     SoundManager.stopAllPlayers(applicationContext, stopService = false)
                     cancelNotification()
                     this@apply.isActive = false
@@ -167,6 +182,7 @@ class ForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        cancelPausedTimeout()
         unregisterNoisyReceiver()
         if (::mediaSession.isInitialized) {
             mediaSession.isActive = false
@@ -183,6 +199,7 @@ class ForegroundService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         Timber.d("App task removed from recents; stopping playback and service.")
+        cancelPausedTimeout()
         SoundManager.stopAllPlayers(applicationContext, stopService = false)
         cancelNotification()
         if (::mediaSession.isInitialized) {
@@ -201,6 +218,7 @@ class ForegroundService : Service() {
                 Timber.d("+15 min timer action received in service")
                 SoundManager.addSleepTimerMinutes(15, applicationContext)
                 if (SoundManager.isAnySoundPlaying()) {
+                    cancelPausedTimeout()
                     val notification = updateMediaSessionAndBuildNotification(isPlaying = true)
                     if (!promoteToForeground(notification)) {
                         stopSelf()
@@ -220,6 +238,7 @@ class ForegroundService : Service() {
             }
             ACTION_STOP_ALL -> {
                 Timber.d("Stop All action received in service")
+                cancelPausedTimeout()
                 SoundManager.stopAllPlayers(applicationContext, stopService = false)
                 cancelNotification()
                 mediaSession.isActive = false
@@ -228,6 +247,7 @@ class ForegroundService : Service() {
             }
             ACTION_RESUME -> {
                 Timber.d("Resume action received in service")
+                cancelPausedTimeout()
                 val isPlaying = SoundManager.resumePlayers(applicationContext, syncService = false)
                 val notification = updateMediaSessionAndBuildNotification(isPlaying = isPlaying)
                 if (!promoteToForeground(notification)) {
@@ -241,6 +261,7 @@ class ForegroundService : Service() {
                 }
             }
             ACTION_SYNC, ACTION_REFRESH -> {
+                cancelPausedTimeout()
                 val isPlaying = SoundManager.isAnySoundPlaying()
                 val notification = updateMediaSessionAndBuildNotification(isPlaying = isPlaying)
                 if (!promoteToForeground(notification)) {
@@ -254,6 +275,7 @@ class ForegroundService : Service() {
                 }
             }
             else -> {
+                cancelPausedTimeout()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -273,6 +295,7 @@ class ForegroundService : Service() {
 
     private fun transitionToPausedNotification() {
         if (SoundManager.getDisplaySoundLabels(this).isEmpty()) {
+            cancelPausedTimeout()
             cancelNotification()
             if (::mediaSession.isInitialized) {
                 mediaSession.isActive = false
@@ -282,15 +305,50 @@ class ForegroundService : Service() {
             return
         }
         val notification = updateMediaSessionAndBuildNotification(isPlaying = false)
-        // Detach from foreground without calling stopSelf() so the MediaSession
-        // stays alive for media-card Resume and headset Play/Pause keys.
-        // Explicit Stop, notification swipe-away, recents swipe, and timer expiry still stopSelf().
-        stopForeground(STOP_FOREGROUND_DETACH)
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        // Stay in foreground while paused (matching Media3 MediaSessionService's 10-minute
+        // grace period) so Android doesn't kill the service as idle after ~60 seconds.
+        // After PAUSED_FGS_TIMEOUT_MS, detach cleanly; MediaButtonReceiver still handles Play keys.
+        if (!promoteToForeground(notification)) {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            runCatching {
+                manager.notify(NOTIFICATION_ID, notification)
+            }.onFailure { e ->
+                Timber.w(e, "Failed to post paused media notification")
+            }
+        }
+        schedulePausedTimeout()
+    }
+
+    private fun schedulePausedTimeout() {
+        mainHandler.removeCallbacks(pausedTimeoutRunnable)
+        mainHandler.postDelayed(pausedTimeoutRunnable, PAUSED_FGS_TIMEOUT_MS)
+    }
+
+    private fun cancelPausedTimeout() {
+        mainHandler.removeCallbacks(pausedTimeoutRunnable)
+    }
+
+    private fun registerMediaButtonReceiver(session: MediaSession) {
         runCatching {
-            manager.notify(NOTIFICATION_ID, notification)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                session.setMediaButtonBroadcastReceiver(
+                    ComponentName(this, MediaButtonReceiver::class.java)
+                )
+            } else {
+                val mediaButtonIntent = Intent(this, MediaButtonReceiver::class.java).apply {
+                    action = Intent.ACTION_MEDIA_BUTTON
+                }
+                val pendingIntent = PendingIntent.getBroadcast(
+                    this,
+                    5,
+                    mediaButtonIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                @Suppress("DEPRECATION")
+                session.setMediaButtonReceiver(pendingIntent)
+            }
         }.onFailure { e ->
-            Timber.w(e, "Failed to post paused media notification")
+            Timber.w(e, "Unable to register MediaButtonReceiver on MediaSession")
         }
     }
 

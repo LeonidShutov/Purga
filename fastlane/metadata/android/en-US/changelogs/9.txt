@@ -1,0 +1,2 @@
+• Keep playback service in foreground for 10 minutes while paused so Android doesn't stop the media card after ~1 minute
+• Added MediaButtonReceiver so headset Play/Pause keys can resume playback even after the service stops while idle
