@@ -14,9 +14,9 @@ Repo: https://github.com/LeonidShutov/Purga.git
 Binaries: https://github.com/LeonidShutov/Purga/releases/download/v%v/Purga-v%v.apk
 
 Builds:
-  - versionName: 0.3.3
-    versionCode: 8
-    commit: d07aae430924ff5355b0ff54bf090dce4a3a1945
+  - versionName: 0.3.4
+    versionCode: 9
+    commit: f669501527bbe9b2ca2a7abd2850830328bdb327
     subdir: app
     gradle:
       - yes
@@ -25,5 +25,5 @@ AllowedAPKSigningKeys: a6aa4449161a6aacfdc5b2cc7932d93cdeac0e4e2815a738acc023598
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 0.3.3
-CurrentVersionCode: 8
+CurrentVersion: 0.3.4
+CurrentVersionCode: 9
