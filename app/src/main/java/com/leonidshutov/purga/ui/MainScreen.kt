@@ -440,7 +440,23 @@ fun MainScreen(
                 allMixes = allMixes,
                 searchQuery = searchQuery,
                 viewModel = viewModel,
-                onApplyMix = { viewModel.applyMix(it, context) },
+                onApplyMix = { mix ->
+                    val missingCount = mix.sounds.count { viewModel.mediaPlayersMap[it.key] == null }
+                    val started = viewModel.applyMix(mix, context)
+                    if (!started && missingCount > 0) {
+                        Toast.makeText(
+                            context,
+                            resources.getString(R.string.mix_missing_custom_sounds),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else if (started && missingCount > 0) {
+                        Toast.makeText(
+                            context,
+                            resources.getString(R.string.mix_partial_missing_custom_sounds),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                },
                 onSaveCurrentMix = { showSaveMixDialog = true },
                 onRenameMix = { mixToRename = it },
                 onDeleteMix = { mixToDelete = it },

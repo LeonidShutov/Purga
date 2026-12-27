@@ -253,6 +253,12 @@ fun SettingsScreen(
                 Text(stringResource(R.string.import_backup))
             }
         }
+        Text(
+            text = stringResource(R.string.backup_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+            modifier = Modifier.padding(top = 8.dp)
+        )
 
         Spacer(modifier = Modifier.height(18.dp))
         SettingsSectionHeader(stringResource(R.string.section_about))

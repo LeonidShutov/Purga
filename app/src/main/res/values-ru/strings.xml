@@ -118,6 +118,9 @@
     <string name="backup_exported">Резервная копия сохранена</string>
     <string name="backup_imported">Восстановлено (новых миксов: %1$d)</string>
     <string name="backup_error">Не удалось прочитать или сохранить файл</string>
+    <string name="backup_note">Сохраняет избранное, миксы, громкость и баланс. Файлы своих звуков не включаются.</string>
+    <string name="mix_missing_custom_sounds">Этот микс использует свои аудиофайлы, которых нет на устройстве</string>
+    <string name="mix_partial_missing_custom_sounds">Некоторые свои аудиофайлы из этого микса отсутствуют на устройстве</string>
     <string name="app_version">Версия %1$s (%2$d)</string>
     <string name="privacy_policy">Политика конфиденциальности</string>
     <string name="sound_credits">Источники звуков</string>

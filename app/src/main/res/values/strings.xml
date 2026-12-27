@@ -111,6 +111,9 @@
     <string name="backup_exported">Backup exported</string>
     <string name="backup_imported">Backup restored (%1$d new mixes)</string>
     <string name="backup_error">Could not read or write backup file</string>
+    <string name="backup_note">Saves favorites, mixes, volume &amp; balance. Custom audio files are not included.</string>
+    <string name="mix_missing_custom_sounds">This mix uses custom audio files that aren\'t on this device</string>
+    <string name="mix_partial_missing_custom_sounds">Some custom audio files in this mix aren\'t on this device</string>
     <string name="app_version">Version %1$s (%2$d)</string>
     <string name="privacy_policy">Privacy Policy</string>
     <string name="sound_credits">Sound Credits</string>

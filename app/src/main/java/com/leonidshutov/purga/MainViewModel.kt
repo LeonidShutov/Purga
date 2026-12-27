@@ -47,9 +47,11 @@ class MainViewModel : ViewModel() {
         _keepScreenOn.value = prefs.getKeepScreenOn()
         _lastCustomTimerMinutes.value = prefs.getLastCustomTimerMinutes()
 
-        if (!didAutoResume && _autoResumeOnLaunch.value && !SoundManager.isAnySoundPlaying()) {
+        if (!didAutoResume) {
             didAutoResume = true
-            SoundManager.resumePlayers(appContext)
+            if (_autoResumeOnLaunch.value && !SoundManager.isAnySoundPlaying()) {
+                SoundManager.resumePlayers(appContext)
+            }
         }
     }
 
