@@ -1,0 +1,5 @@
+• Fixed reactive volume/pan sliders when applying mixes, resetting levels, or importing backups
+• Safer custom sound imports (type validation, 100 MB cap, path check) and 2 MB backup limit
+• Cleanup of deleted custom sounds in saved mixes, favorites, and active playback
+• Improved playback error alerts, offline notification actions, widget receiver isolation, and stereo panning stability
+• Added 54 unit/Robolectric tests, static validation, R8 release CI, and API 35 emulator smoke tests
