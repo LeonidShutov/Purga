@@ -1,0 +1,5 @@
+• Fixed Quick Settings tile cold-start playback using a transparent trampoline activity so the notification and foreground service stay active on Android 12–15
+• Fixed ForegroundService ignoring task removal from the transient tile activity while still stopping when swiping Purga away
+• Fixed Auto-resume on launch restarting stopped mixes on rotation or theme change
+• Added backup note and hints for mixes with missing custom audio files
+• Expanded to 72 tests + API 35 call & tile checks
