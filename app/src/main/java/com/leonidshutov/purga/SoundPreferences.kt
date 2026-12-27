@@ -48,8 +48,8 @@ class SoundPreferences(context: Context) {
                 val keys = obj.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
-                    val v = obj.optDouble(key, 1.0)
-                    if (!v.isNaN()) {
+                    val v = (obj.opt(key) as? Number)?.toDouble() ?: continue
+                    if (v.isFinite()) {
                         put(key, v.toFloat().coerceIn(0f, 1f))
                     }
                 }
@@ -77,8 +77,8 @@ class SoundPreferences(context: Context) {
                 val keys = obj.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
-                    val v = obj.optDouble(key, 0.0)
-                    if (!v.isNaN()) {
+                    val v = (obj.opt(key) as? Number)?.toDouble() ?: continue
+                    if (v.isFinite()) {
                         put(key, v.toFloat().coerceIn(-1f, 1f))
                     }
                 }

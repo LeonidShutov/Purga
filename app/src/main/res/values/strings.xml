@@ -81,6 +81,7 @@
     <string name="no_custom_sounds">Import your own MP3 or audio files to mix with nature sounds</string>
     <string name="custom_sound_added">Added: %1$s</string>
     <string name="custom_sound_error">Could not import audio file</string>
+    <string name="playback_error">Could not play \"%1$s\"</string>
     <string name="rename_sound">Rename sound</string>
     <string name="sound_name">Sound name</string>
     <string name="delete_sound_title">Delete custom sound?</string>

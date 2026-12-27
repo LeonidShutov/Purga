@@ -21,7 +21,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -119,7 +119,7 @@ fun TextInputDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var value by remember { mutableStateOf(initialValue) }
+    var value by rememberSaveable(initialValue) { mutableStateOf(initialValue) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -186,7 +186,9 @@ fun SleepTimerDialog(
     onAdd15Minutes: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var customDuration by remember { mutableStateOf(lastCustomMinutes?.toString().orEmpty()) }
+    var customDuration by rememberSaveable(lastCustomMinutes) {
+        mutableStateOf(lastCustomMinutes?.toString().orEmpty())
+    }
     val parsedDuration = SleepTimerUtils.parseCustomMinutes(customDuration)
 
     AlertDialog(

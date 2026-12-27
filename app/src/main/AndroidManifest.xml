@@ -28,6 +28,9 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".WidgetActionReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".PurgaWidgetProvider"
             android:exported="true"
             android:label="@string/app_name">

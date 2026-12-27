@@ -25,6 +25,8 @@ data class PurgaBackup(
 )
 
 internal object SavedMixCodec {
+    const val MAX_BACKUP_BYTES = 2 * 1024 * 1024 // 2 MB
+
     fun encodeMixes(mixes: List<SavedMix>): String {
         val array = JSONArray()
         mixes.filterNot { it.isBuiltIn }.forEach { mix ->
@@ -63,8 +65,8 @@ internal object SavedMixCodec {
                             val s = soundsArr.optJSONObject(j) ?: continue
                             val key = s.optString("key")
                             if (key.isBlank()) continue
-                            val vol = s.optDouble("volume", 1.0).let { if (it.isNaN()) 1.0 else it }
-                            val pan = s.optDouble("pan", 0.0).let { if (it.isNaN()) 0.0 else it }
+                            val vol = s.optDouble("volume", 1.0).let { if (it.isFinite()) it else 1.0 }
+                            val pan = s.optDouble("pan", 0.0).let { if (it.isFinite()) it else 0.0 }
                             add(
                                 MixSoundState(
                                     key = key,
@@ -101,11 +103,13 @@ internal object SavedMixCodec {
     }
 
     fun decodeBackup(json: String?): PurgaBackup? {
-        if (json.isNullOrBlank()) return null
+        if (json.isNullOrBlank() || json.toByteArray(Charsets.UTF_8).size > MAX_BACKUP_BYTES) {
+            return null
+        }
         return runCatching {
             val root = JSONObject(json)
             val masterVol = root.optDouble("masterVolume", 1.0)
-                .let { if (it.isNaN()) 1.0 else it }
+                .let { if (it.isFinite()) it else 1.0 }
                 .toFloat()
                 .coerceIn(0f, 1f)
 
@@ -119,8 +123,8 @@ internal object SavedMixCodec {
                 }
             }
 
-            val volumes = decodeFloatMap(root.optJSONObject("volumes"), 0f, 1f, 1f)
-            val pans = decodeFloatMap(root.optJSONObject("pans"), -1f, 1f, 0f)
+            val volumes = decodeFloatMap(root.optJSONObject("volumes"), 0f, 1f)
+            val pans = decodeFloatMap(root.optJSONObject("pans"), -1f, 1f)
             val mixes = decodeMixes(root.optJSONArray("savedMixes")?.toString())
 
             PurgaBackup(
@@ -133,14 +137,14 @@ internal object SavedMixCodec {
         }.getOrNull()
     }
 
-    private fun decodeFloatMap(obj: JSONObject?, min: Float, max: Float, defaultVal: Float): Map<String, Float> {
+    private fun decodeFloatMap(obj: JSONObject?, min: Float, max: Float): Map<String, Float> {
         if (obj == null) return emptyMap()
         return buildMap {
             val keys = obj.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                val raw = obj.optDouble(key, defaultVal.toDouble())
-                if (!raw.isNaN()) {
+                val raw = (obj.opt(key) as? Number)?.toDouble() ?: continue
+                if (raw.isFinite()) {
                     put(key, raw.toFloat().coerceIn(min, max))
                 }
             }

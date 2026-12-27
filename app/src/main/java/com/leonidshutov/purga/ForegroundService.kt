@@ -37,9 +37,9 @@ class ForegroundService : Service() {
         const val ACTION_ADD_TIMER_15 = "ADD_TIMER_15"
         private const val CUSTOM_ACTION_ADD_15 = "com.leonidshutov.purga.ADD_TIMER_15"
         private const val CHANNEL_ID = "purga_channel"
-        private const val NOTIFICATION_ID = 1
+        internal const val NOTIFICATION_ID = 1
         private const val ARTWORK_SIZE_PX = 256
-        private const val PAUSED_FGS_TIMEOUT_MS = 10 * 60 * 1000L
+        internal const val PAUSED_FGS_TIMEOUT_MS = 10 * 60 * 1000L
 
         @Volatile
         var isRunning: Boolean = false
@@ -78,8 +78,7 @@ class ForegroundService : Service() {
                 val intent = Intent(appContext, ForegroundService::class.java).apply {
                     action = ACTION_PAUSE
                 }
-                runCatching { appContext.startService(intent) }
-                    .onFailure { e -> Timber.w(e, "Unable to show paused notification") }
+                startForegroundSafely(appContext, intent)
             }
         }
 

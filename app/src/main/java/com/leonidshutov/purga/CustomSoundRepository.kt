@@ -30,6 +30,27 @@ internal object CustomSoundCodec {
         return array.toString()
     }
 
+    fun isSafeFileName(fileName: String): Boolean {
+        return fileName.isNotBlank() &&
+            !fileName.contains('/') &&
+            !fileName.contains('\\') &&
+            !fileName.contains("..")
+    }
+
+    fun isSupportedAudio(rawName: String?, mimeType: String?): Boolean {
+        val normalizedMime = mimeType?.lowercase()?.trim()
+        if (normalizedMime != null) {
+            if (normalizedMime.startsWith("audio/") || normalizedMime == "application/ogg") {
+                return true
+            }
+            if (normalizedMime != "application/octet-stream") {
+                return false
+            }
+        }
+        val ext = rawName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+        return ext in SUPPORTED_EXTENSIONS
+    }
+
     fun decode(json: String?): List<CustomSoundEntry> {
         if (json.isNullOrBlank()) return emptyList()
         return runCatching {
@@ -40,7 +61,7 @@ internal object CustomSoundCodec {
                     val id = obj.optString("id")
                     val displayName = obj.optString("displayName")
                     val storedFileName = obj.optString("storedFileName")
-                    if (id.isNotBlank() && displayName.isNotBlank() && storedFileName.isNotBlank()) {
+                    if (id.isNotBlank() && displayName.isNotBlank() && isSafeFileName(storedFileName)) {
                         add(CustomSoundEntry(id, displayName, storedFileName))
                     }
                 }
@@ -60,18 +81,22 @@ internal object CustomSoundCodec {
 
     fun resolveExtension(rawName: String?, mimeType: String?): String {
         val fromName = rawName?.substringAfterLast('.', "")?.lowercase().orEmpty()
-        if (fromName in setOf("mp3", "m4a", "ogg", "wav", "aac", "flac")) {
+        if (fromName in SUPPORTED_EXTENSIONS) {
             return fromName
         }
         return when (mimeType?.lowercase()) {
             "audio/mpeg", "audio/mp3" -> "mp3"
             "audio/mp4", "audio/x-m4a", "audio/aac" -> "m4a"
             "audio/ogg", "application/ogg" -> "ogg"
+            "audio/opus" -> "opus"
             "audio/wav", "audio/x-wav" -> "wav"
             "audio/flac" -> "flac"
             else -> "mp3"
         }
     }
+
+    val SUPPORTED_EXTENSIONS = setOf("mp3", "m4a", "ogg", "opus", "wav", "aac", "flac")
+    const val MAX_FILE_BYTES = 100L * 1024L * 1024L // 100 MB
 }
 
 class CustomSoundRepository(context: Context) {
@@ -89,21 +114,38 @@ class CustomSoundRepository(context: Context) {
     fun importFromUri(uri: Uri): Result<CustomSoundEntry> = runCatching {
         val rawName = queryDisplayName(uri)
         val mimeType = appContext.contentResolver.getType(uri)
+        if (!CustomSoundCodec.isSupportedAudio(rawName, mimeType)) {
+            error("Unsupported file type: $mimeType ($rawName)")
+        }
         val ext = CustomSoundCodec.resolveExtension(rawName, mimeType)
         val id = "custom_${UUID.randomUUID().toString().replace("-", "").take(12)}"
         val storedFileName = "$id.$ext"
         val targetFile = File(storageDir, storedFileName)
 
-        val input = appContext.contentResolver.openInputStream(uri)
-            ?: error("Unable to open selected audio file")
-        input.use { src ->
-            targetFile.outputStream().use { dst ->
-                src.copyTo(dst)
+        try {
+            val input = appContext.contentResolver.openInputStream(uri)
+                ?: error("Unable to open selected audio file")
+            var totalBytes = 0L
+            input.use { src ->
+                targetFile.outputStream().use { dst ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = src.read(buffer)
+                        if (read <= 0) break
+                        totalBytes += read
+                        if (totalBytes > CustomSoundCodec.MAX_FILE_BYTES) {
+                            error("Audio file exceeds ${CustomSoundCodec.MAX_FILE_BYTES / (1024 * 1024)} MB limit")
+                        }
+                        dst.write(buffer, 0, read)
+                    }
+                }
             }
-        }
-        if (targetFile.length() <= 0L) {
+            if (totalBytes <= 0L) {
+                error("Selected audio file is empty")
+            }
+        } catch (e: Exception) {
             targetFile.delete()
-            error("Selected audio file is empty")
+            throw e
         }
 
         val entry = CustomSoundEntry(

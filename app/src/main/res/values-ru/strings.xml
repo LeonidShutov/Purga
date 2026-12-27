@@ -88,6 +88,7 @@
     <string name="no_custom_sounds">Импортируйте свои MP3 или аудиофайлы и смешивайте их со звуками природы</string>
     <string name="custom_sound_added">Добавлено: %1$s</string>
     <string name="custom_sound_error">Не удалось импортировать аудиофайл</string>
+    <string name="playback_error">Не удалось воспроизвести «%1$s»</string>
     <string name="rename_sound">Переименовать звук</string>
     <string name="sound_name">Название звука</string>
     <string name="delete_sound_title">Удалить свой звук?</string>

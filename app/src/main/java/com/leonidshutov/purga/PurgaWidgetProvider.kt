@@ -3,11 +3,42 @@ package com.leonidshutov.purga
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import timber.log.Timber
+
+/**
+ * Non-exported receiver for home screen widget button clicks so external apps
+ * cannot trigger playback actions on the exported [PurgaWidgetProvider].
+ */
+class WidgetActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        val appContext = context.applicationContext
+        SoundManager.initialize(LanguageManager.applyLocale(appContext))
+        when (action) {
+            PurgaWidgetProvider.ACTION_TOGGLE_PLAY -> {
+                if (SoundManager.isAnySoundPlaying()) {
+                    SoundManager.pauseAllPlayers(appContext, keepPausedNotification = true)
+                } else {
+                    val started = SoundManager.resumePlayers(appContext)
+                    if (!started && !SoundManager.playFavorites(appContext)) {
+                        SoundManager.playRandomMix(appContext)
+                    }
+                }
+            }
+            PurgaWidgetProvider.ACTION_PLAY_FAVORITES -> {
+                if (!SoundManager.playFavorites(appContext)) {
+                    Timber.d("Widget Favorites pressed with no favorites saved")
+                }
+            }
+        }
+        PurgaWidgetProvider.updateAll(appContext)
+    }
+}
 
 class PurgaWidgetProvider : AppWidgetProvider() {
 
@@ -19,32 +50,6 @@ class PurgaWidgetProvider : AppWidgetProvider() {
         SoundManager.initialize(LanguageManager.applyLocale(context.applicationContext))
         appWidgetIds.forEach { widgetId ->
             appWidgetManager.updateAppWidget(widgetId, buildRemoteViews(context))
-        }
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        val action = intent.action ?: return
-        if (action == ACTION_TOGGLE_PLAY || action == ACTION_PLAY_FAVORITES) {
-            SoundManager.initialize(LanguageManager.applyLocale(context.applicationContext))
-            when (action) {
-                ACTION_TOGGLE_PLAY -> {
-                    if (SoundManager.isAnySoundPlaying()) {
-                        SoundManager.pauseAllPlayers(context.applicationContext, keepPausedNotification = true)
-                    } else {
-                        val started = SoundManager.resumePlayers(context.applicationContext)
-                        if (!started && !SoundManager.playFavorites(context.applicationContext)) {
-                            SoundManager.playRandomMix(context.applicationContext)
-                        }
-                    }
-                }
-                ACTION_PLAY_FAVORITES -> {
-                    if (!SoundManager.playFavorites(context.applicationContext)) {
-                        Timber.d("Widget Favorites pressed with no favorites saved")
-                    }
-                }
-            }
-            updateAll(context)
         }
     }
 
@@ -103,7 +108,7 @@ class PurgaWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, openAppPending)
 
-            val toggleIntent = Intent(context, PurgaWidgetProvider::class.java).apply {
+            val toggleIntent = Intent(context, WidgetActionReceiver::class.java).apply {
                 action = ACTION_TOGGLE_PLAY
             }
             val togglePending = PendingIntent.getBroadcast(
@@ -114,7 +119,7 @@ class PurgaWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_play_pause_btn, togglePending)
 
-            val favIntent = Intent(context, PurgaWidgetProvider::class.java).apply {
+            val favIntent = Intent(context, WidgetActionReceiver::class.java).apply {
                 action = ACTION_PLAY_FAVORITES
             }
             val favPending = PendingIntent.getBroadcast(

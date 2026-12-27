@@ -61,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -79,12 +81,18 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.leonidshutov.purga.ButtonData
+import com.leonidshutov.purga.MainActivity
 import com.leonidshutov.purga.MainViewModel
 import com.leonidshutov.purga.R
 import com.leonidshutov.purga.SavedMix
+import com.leonidshutov.purga.SavedMixCodec
 import com.leonidshutov.purga.SoundManager
 import com.leonidshutov.purga.setAppLanguage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.ByteArrayOutputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,6 +102,7 @@ fun MainScreen(
     onThemeSelected: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = context as? Activity
 
     var showTimerDialog by remember { mutableStateOf(false) }
@@ -114,30 +123,43 @@ fun MainScreen(
     val masterVolume by viewModel.masterVolume
     val lastCustomTimerMinutes by viewModel.lastCustomTimerMinutes
 
+    val coroutineScope = rememberCoroutineScope()
     val noSoundsSelectedMessage = stringResource(R.string.no_sounds_selected)
     val noFavoritesMessage = stringResource(R.string.no_favorites_yet)
     val customSoundErrorMessage = stringResource(R.string.custom_sound_error)
-    val customAddedTemplate = stringResource(R.string.custom_sound_added)
-    val randomMixTemplate = stringResource(R.string.random_mix_started)
     val timerAdded15Message = stringResource(R.string.timer_added_15)
-    val mixSavedTemplate = stringResource(R.string.mix_saved)
     val mixDeletedMessage = stringResource(R.string.mix_deleted)
     val backupExportedMessage = stringResource(R.string.backup_exported)
-    val backupImportedTemplate = stringResource(R.string.backup_imported)
     val backupErrorMessage = stringResource(R.string.backup_error)
+    val playbackError by SoundManager.playbackError
+
+    LaunchedEffect(playbackError) {
+        val err = playbackError ?: return@LaunchedEffect
+        Toast.makeText(
+            context,
+            resources.getString(R.string.playback_error, err.second),
+            Toast.LENGTH_LONG
+        ).show()
+        SoundManager.clearPlaybackError()
+    }
 
     val importSoundLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            viewModel.importCustomSound(uri, context).onSuccess { added ->
-                Toast.makeText(
-                    context,
-                    String.format(customAddedTemplate, added.label),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }.onFailure {
-                Toast.makeText(context, customSoundErrorMessage, Toast.LENGTH_LONG).show()
+            coroutineScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    viewModel.importCustomSound(uri, context)
+                }
+                result.onSuccess { added ->
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.custom_sound_added, added.label),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }.onFailure {
+                    Toast.makeText(context, customSoundErrorMessage, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -146,16 +168,21 @@ fun MainScreen(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
+            coroutineScope.launch {
                 val json = viewModel.exportBackupJson(context)
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(json.toByteArray(Charsets.UTF_8))
-                } ?: error("Output stream unavailable")
-            }.onSuccess {
-                Toast.makeText(context, backupExportedMessage, Toast.LENGTH_SHORT).show()
-            }.onFailure { e ->
-                Timber.e(e, "Failed to export backup")
-                Toast.makeText(context, backupErrorMessage, Toast.LENGTH_LONG).show()
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                        } ?: error("Output stream unavailable")
+                    }
+                }
+                result.onSuccess {
+                    Toast.makeText(context, backupExportedMessage, Toast.LENGTH_SHORT).show()
+                }.onFailure { e ->
+                    Timber.e(e, "Failed to export backup")
+                    Toast.makeText(context, backupErrorMessage, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -164,20 +191,36 @@ fun MainScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                val json = context.contentResolver.openInputStream(uri)?.use { input ->
-                    input.bufferedReader(Charsets.UTF_8).readText()
-                } ?: error("Input stream unavailable")
-                viewModel.importBackupJson(json, context).getOrThrow()
-            }.onSuccess { newMixCount ->
-                Toast.makeText(
-                    context,
-                    String.format(backupImportedTemplate, newMixCount),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }.onFailure { e ->
-                Timber.e(e, "Failed to import backup")
-                Toast.makeText(context, backupErrorMessage, Toast.LENGTH_LONG).show()
+            coroutineScope.launch {
+                val readResult = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            val buf = ByteArray(SavedMixCodec.MAX_BACKUP_BYTES + 1)
+                            val out = ByteArrayOutputStream()
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                out.write(buf, 0, read)
+                                if (out.size() > SavedMixCodec.MAX_BACKUP_BYTES) {
+                                    error("Backup file exceeds size limit")
+                                }
+                            }
+                            out.toString(Charsets.UTF_8.name())
+                        } ?: error("Input stream unavailable")
+                    }
+                }
+                readResult.mapCatching { json ->
+                    viewModel.importBackupJson(json, context).getOrThrow()
+                }.onSuccess { newMixCount ->
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.backup_imported, newMixCount),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }.onFailure { e ->
+                    Timber.e(e, "Failed to import backup")
+                    Toast.makeText(context, backupErrorMessage, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -313,7 +356,11 @@ fun MainScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = stringResource(R.string.favorites), maxLines = 1)
+                    Text(
+                        text = stringResource(R.string.favorites),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 FilledTonalIconButton(
@@ -322,7 +369,7 @@ fun MainScreen(
                         if (chosen.isNotEmpty()) {
                             Toast.makeText(
                                 context,
-                                String.format(randomMixTemplate, chosen.joinToString(", ") { it.label }),
+                                resources.getString(R.string.random_mix_started, chosen.joinToString(", ") { it.label }),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -440,11 +487,9 @@ fun MainScreen(
             ) {
                 SettingsScreen(
                     onLanguageClick = {
-                        showSettingsScreen = false
                         showLanguageDialog = true
                     },
                     onThemeClick = {
-                        showSettingsScreen = false
                         showThemeDialog = true
                     },
                     onExportBackup = {
@@ -488,7 +533,7 @@ fun MainScreen(
                 if (saved != null) {
                     Toast.makeText(
                         context,
-                        String.format(mixSavedTemplate, saved.name),
+                        resources.getString(R.string.mix_saved, saved.name),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -842,7 +887,8 @@ private fun ObserveLifecycle(
     val activity = context as? Activity
     DisposableEffect(lifecycleOwner, activity, viewModel) {
         val lifecycleObserver = LifecycleEventObserver { _, event ->
-            val isChangingConfigurations = activity?.isChangingConfigurations == true
+            val isChangingConfigurations =
+                activity?.isChangingConfigurations == true || MainActivity.isRecreatingForSetting
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
                     if (!isChangingConfigurations && !viewModel.playInBackground.value) {

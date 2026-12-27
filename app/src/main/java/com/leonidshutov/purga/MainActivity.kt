@@ -16,11 +16,20 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.leonidshutov.purga.ui.MainScreen
 import com.leonidshutov.purga.ui.theme.PurgaTheme
 import timber.log.Timber
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        private const val APP_SETTINGS_PREFS = "app_settings"
+        private const val KEY_NOTIFICATION_ASKED = "notification_permission_asked"
+
+        @Volatile
+        internal var isRecreatingForSetting: Boolean = false
+    }
+
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -45,6 +54,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isRecreatingForSetting = false
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
@@ -59,7 +69,11 @@ class MainActivity : ComponentActivity() {
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            val prefs = getSharedPreferences(APP_SETTINGS_PREFS, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_NOTIFICATION_ASKED, false)) {
+                prefs.edit { putBoolean(KEY_NOTIFICATION_ASKED, true) }
+                requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
 
         setContent {
@@ -76,6 +90,7 @@ class MainActivity : ComponentActivity() {
                     darkTheme = darkTheme,
                     onThemeSelected = { theme ->
                         themeManager.setSelectedTheme(theme)
+                        isRecreatingForSetting = true
                         recreate()
                     }
                 )
@@ -86,6 +101,7 @@ class MainActivity : ComponentActivity() {
 
 fun setAppLanguage(context: Context, languageCode: String) {
     LanguageManager.setSelectedLanguage(context, languageCode)
+    MainActivity.isRecreatingForSetting = true
     (context as? Activity)?.recreate()
 }
 

@@ -2,7 +2,6 @@ package com.leonidshutov.purga
 
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
-import androidx.media3.common.audio.AudioProcessor.UnhandledAudioFormatException
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
@@ -47,7 +46,7 @@ internal class StereoPanAudioProcessor : BaseAudioProcessor() {
         }
         return when (inputAudioFormat.channelCount) {
             1, 2 -> AudioFormat(inputAudioFormat.sampleRate, 2, C.ENCODING_PCM_16BIT)
-            else -> throw UnhandledAudioFormatException(inputAudioFormat)
+            else -> AudioFormat.NOT_SET
         }
     }
 

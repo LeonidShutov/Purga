@@ -39,11 +39,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Validate repository invariants
+        run: python3 scripts/validate_repo.py
+
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
-      - name: Lint, test, and build debug APK
-        run: ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug --stacktrace
+      - name: Lint, test, and build debug and unsigned release APKs
+        run: ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug assembleRelease --stacktrace
+
+      - name: Verify merged manifests have no INTERNET permission
+        run: python3 scripts/validate_repo.py
 
       - name: Upload debug APK artifact
         if: github.event_name == 'push'
