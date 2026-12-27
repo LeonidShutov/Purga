@@ -5,6 +5,20 @@ APP_ID="com.leonidshutov.purga.app"
 MAIN_ACTIVITY="${APP_ID}/com.leonidshutov.purga.MainActivity"
 TILE_COMPONENT="${APP_ID}/com.leonidshutov.purga.PurgaTileService"
 
+dump_diagnostics_on_error() {
+  local rc=$?
+  if [[ "${rc}" -ne 0 ]]; then
+    echo "=== FAILURE DIAGNOSTICS (rc=${rc}) ==="
+    adb shell dumpsys activity services "${APP_ID}" > /tmp/svc_on_fail.txt 2>&1 || true
+    adb shell dumpsys media_session > /tmp/media_session_on_fail.txt 2>&1 || true
+    adb shell dumpsys notification --noredact > /tmp/notif_on_fail.txt 2>&1 || true
+    adb logcat -d -v time | grep -iE "purga|ForegroundService|SoundManager|MediaButton|TileStart|ExoPlayer|AndroidRuntime|mAllowStartForeground|ForegroundServiceStartNotAllowed" | tail -n 150 > /tmp/logcat_smoke.txt 2>&1 || true
+    echo "--- Tail of filtered logcat ---"
+    tail -n 60 /tmp/logcat_smoke.txt || true
+  fi
+}
+trap dump_diagnostics_on_error EXIT
+
 find_node_center() {
   local xml_path="$1"
   local mode="$2"

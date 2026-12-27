@@ -69,5 +69,7 @@ jobs:
             /tmp/svc_*.txt
             /tmp/notif_*.txt
             /tmp/fgs_errors.txt
+            /tmp/logcat_smoke.txt
+            /tmp/media_session_on_fail.txt
           if-no-files-found: ignore
           retention-days: 14
