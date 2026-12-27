@@ -111,12 +111,28 @@ class ForegroundServiceTest {
     fun onTaskRemoved_stopsPlaybackCancelsNotificationAndStopsSelf() {
         SoundManager.getButtonDataByKey("birds")!!.isPlaying.value = true
         val service = startWithAction(ForegroundService.ACTION_SYNC)
-        service.onTaskRemoved(Intent())
+        val mainIntent = Intent().setComponent(
+            android.content.ComponentName(app, MainActivity::class.java)
+        )
+        service.onTaskRemoved(mainIntent)
 
         assertFalse(SoundManager.isAnySoundPlaying())
         assertTrue(shadowOf(service).isStoppedBySelf)
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         assertTrue(shadowOf(manager).allNotifications.isEmpty())
+    }
+
+    @Test
+    fun onTaskRemoved_ignoresTransientTileStartActivity() {
+        SoundManager.getButtonDataByKey("birds")!!.isPlaying.value = true
+        val service = startWithAction(ForegroundService.ACTION_SYNC)
+        val tileIntent = Intent().setComponent(
+            android.content.ComponentName(app, TileStartActivity::class.java)
+        )
+        service.onTaskRemoved(tileIntent)
+
+        assertTrue(SoundManager.isAnySoundPlaying())
+        assertFalse(shadowOf(service).isStoppedBySelf)
     }
 
     @Test

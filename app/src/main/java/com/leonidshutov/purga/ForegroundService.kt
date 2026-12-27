@@ -197,6 +197,12 @@ class ForegroundService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        val removedComponent = rootIntent?.component?.className
+        if (removedComponent != null && removedComponent != MainActivity::class.java.name) {
+            Timber.d("Ignoring onTaskRemoved for non-main task: $removedComponent")
+            super.onTaskRemoved(rootIntent)
+            return
+        }
         Timber.d("App task removed from recents; stopping playback and service.")
         cancelPausedTimeout()
         SoundManager.stopAllPlayers(applicationContext, stopService = false)
