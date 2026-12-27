@@ -58,3 +58,16 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: bash scripts/emulator_smoke.sh
+
+      - name: Upload instrumentation test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: emulator-smoke-report
+          path: |
+            app/build/reports/androidTests/connected/debug/
+            /tmp/svc_*.txt
+            /tmp/notif_*.txt
+            /tmp/fgs_errors.txt
+          if-no-files-found: ignore
+          retention-days: 14

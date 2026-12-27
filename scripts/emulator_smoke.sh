@@ -51,7 +51,11 @@ fi
 echo "OK: no INTERNET permission"
 
 echo "2. Run instrumentation tests (all 48 raw tracks + real ExoPlayer/StereoPan/FGS)"
-./gradlew --no-daemon connectedDebugAndroidTest --stacktrace
+if ! ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace; then
+  echo "=== Instrumentation test XML results ==="
+  cat app/build/outputs/androidTest-results/connected/debug/*.xml 2>/dev/null || true
+  exit 1
+fi
 
 echo "3. Re-install debug APK (in case instrumentation uninstalled it) and launch app"
 adb install -r app/build/outputs/apk/debug/app-debug.apk
