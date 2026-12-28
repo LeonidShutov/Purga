@@ -11,8 +11,8 @@ Purga is a free, open-source, ad-free Android app for mixing nature sounds, ambi
 
 - **Direct APK (signed):** [Download latest release from GitHub Releases](https://github.com/LeonidShutov/Purga/releases/latest) *(SHA-256 checksum included)*
 - **Auto-updates via Obtainium:** Add `https://github.com/LeonidShutov/Purga` in [Obtainium](https://obtainium.imranr.dev/)
-- **F-Droid:** Metadata ready — submission pending *(note: main F-Droid has no APK size limit)*
-- **Google Play:** Coming soon (new developer account verification in progress)
+- **F-Droid:** [Accepted into F-Droid](https://f-droid.org/packages/com.leonidshutov.purga.app/) *(initial build publishing soon — reproducible builds, auto-updated from tags)*
+- **Google Play:** Release in progress
 
 ---
 
