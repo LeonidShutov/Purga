@@ -81,9 +81,25 @@ adb shell pm grant "${APP_ID}" android.permission.POST_NOTIFICATIONS || true
 adb shell am start -W -n "${MAIN_ACTIVITY}"
 sleep 5
 
-adb shell uiautomator dump /sdcard/window_dump.xml
-adb pull /sdcard/window_dump.xml /tmp/window_dump.xml
-COORDS="$(find_node_center /tmp/window_dump.xml content-desc "Random mix")"
+COORDS=""
+for attempt in 1 2 3 4; do
+  adb shell uiautomator dump /sdcard/window_dump.xml
+  adb pull /sdcard/window_dump.xml /tmp/window_dump.xml
+  COORDS="$(find_node_center /tmp/window_dump.xml content-desc "Random mix")"
+  if [[ -n "${COORDS}" ]]; then
+    break
+  fi
+  ANR_CLOSE="$(find_node_center /tmp/window_dump.xml resource-id "android:id/aerr_close")"
+  if [[ -n "${ANR_CLOSE}" ]]; then
+    echo "Dismissing system ANR dialog at ${ANR_CLOSE} (attempt ${attempt})..."
+    adb shell input tap ${ANR_CLOSE}
+    sleep 3
+    adb shell am start -W -n "${MAIN_ACTIVITY}" || true
+    sleep 3
+  else
+    sleep 3
+  fi
+done
 if [[ -z "${COORDS}" ]]; then
   echo "ERROR: Could not find 'Random mix' button in UI dump:"
   cat /tmp/window_dump.xml
