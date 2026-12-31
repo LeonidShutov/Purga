@@ -42,6 +42,8 @@ def check_no_internet_permission(errors: list[str]) -> None:
             name = elem.attrib.get(ns, "")
             if name == "android.permission.INTERNET":
                 fail(errors, f"Forbidden INTERNET permission found in {path.relative_to(ROOT)}")
+            if path != MANIFEST_PATH and name == "android.permission.ACCESS_NETWORK_STATE":
+                fail(errors, f"Unexpected ACCESS_NETWORK_STATE permission found in {path.relative_to(ROOT)}")
 
 
 def parse_sound_catalog_and_presets() -> tuple[set[str], set[str]]:

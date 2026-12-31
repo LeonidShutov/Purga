@@ -57,12 +57,16 @@ echo "0. Install debug APK and grant notification permission"
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell pm grant "${APP_ID}" android.permission.POST_NOTIFICATIONS || true
 
-echo "1. Verify zero INTERNET permission in installed package"
+echo "1. Verify zero INTERNET and ACCESS_NETWORK_STATE permissions in installed package"
 if adb shell dumpsys package "${APP_ID}" | grep -q "android.permission.INTERNET"; then
   echo "ERROR: android.permission.INTERNET found!"
   exit 1
 fi
-echo "OK: no INTERNET permission"
+if adb shell dumpsys package "${APP_ID}" | grep -q "android.permission.ACCESS_NETWORK_STATE"; then
+  echo "ERROR: android.permission.ACCESS_NETWORK_STATE found!"
+  exit 1
+fi
+echo "OK: no INTERNET or ACCESS_NETWORK_STATE permission"
 
 echo "2. Run instrumentation tests (all 48 raw tracks + real ExoPlayer/StereoPan/FGS)"
 if ! ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace; then
